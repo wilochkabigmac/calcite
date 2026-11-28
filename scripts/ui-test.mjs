@@ -186,6 +186,32 @@ await page.waitForTimeout(200);
 const vpPan = await page.evaluate(() => getComputedStyle(document.querySelector('.react-flow__viewport')).transform);
 check('MMB drag pans the canvas', vpAfter !== vpPan);
 
+// --- sheet switching ---
+await page.locator('.calcite-tab-add').click();
+await page.waitForTimeout(400);
+check('adding a sheet switches to it (empty canvas)', (await nodeCount()) === 0, `count=${await nodeCount()}`);
+check('second tab is active', (await page.locator('.calcite-tab.active').count()) === 1 && (await page.locator('.calcite-tab.active .calcite-tab-name').textContent()) === 'Sheet 2');
+await page.locator('.calcite-tab').first().click();
+await page.waitForTimeout(400);
+check('switching back to first sheet restores its nodes', (await nodeCount()) === 2, `count=${await nodeCount()}`);
+await page.locator('.calcite-tab').nth(1).click();
+await page.waitForTimeout(300);
+await page.locator('.calcite-tab').first().click();
+await page.waitForTimeout(300);
+
+// --- selected nodes are visibly highlighted (accent border + ring) ---
+await page.getByRole('button', { name: 'Cursor' }).click();
+const nb = await page.locator('.react-flow__node').first().boundingBox();
+await page.mouse.click(nb.x + nb.width / 2, nb.y + nb.height / 2);
+await page.waitForTimeout(250);
+const hl = await page.evaluate(() => {
+  const el = document.querySelector('.react-flow__node.selected .calcite-node');
+  if (!el) return { found: false };
+  const cs = getComputedStyle(el);
+  return { found: true, shadow: cs.boxShadow !== 'none', border: cs.borderColor };
+});
+check('selected node is visibly highlighted', hl.found && hl.shadow, JSON.stringify(hl));
+
 const failed = results.filter((r) => !r.ok).length;
 await browser.close();
 console.log(`\n${results.length - failed}/${results.length} passed`);

@@ -11,7 +11,19 @@ export function TabBar() {
 
   const [editing, setEditing] = useState<string | null>(null);
   const [editValue, setEditValue] = useState('');
+  const [menuFor, setMenuFor] = useState<{ sheetId: string; x: number; y: number } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  const menuIdx = () =>
+    menuFor ? sheets.findIndex((s) => s.sheetId === menuFor.sheetId) : -1;
+
+  // Close the context menu on any outside click.
+  useEffect(() => {
+    if (!menuFor) return;
+    const close = () => setMenuFor(null);
+    window.addEventListener('mousedown', close);
+    return () => window.removeEventListener('mousedown', close);
+  }, [menuFor]);
 
   useEffect(() => {
     if (editing) inputRef.current?.select();
@@ -27,7 +39,7 @@ export function TabBar() {
 
   return (
     <div className="calcite-tabbar">
-      {sheets.map((s, i) => (
+      {sheets.map((s) => (
         <div
           key={s.sheetId}
           className={`calcite-tab ${s.sheetId === activeSheetId ? 'active' : ''}`}
@@ -36,7 +48,11 @@ export function TabBar() {
             setEditing(s.sheetId);
             setEditValue(s.name);
           }}
-          title="Double-click to rename"
+          onContextMenu={(e) => {
+            e.preventDefault();
+            setMenuFor({ sheetId: s.sheetId, x: e.clientX, y: e.clientY });
+          }}
+          title="Click to switch | double-click to rename | right-click to move"
         >
           {editing === s.sheetId ? (
             <input
@@ -53,35 +69,21 @@ export function TabBar() {
           ) : (
             <span className="calcite-tab-name">{s.name}</span>
           )}
-          <span className="calcite-tab-movers">
-            <button
-              className="small ghost"
-              title="Move left"
-              disabled={i === 0}
-              onClick={(e) => {
-                e.stopPropagation();
-                void moveSheet(s.sheetId, -1);
-              }}
-            >
-              ‹
-            </button>
-            <button
-              className="small ghost"
-              title="Move right"
-              disabled={i === sheets.length - 1}
-              onClick={(e) => {
-                e.stopPropagation();
-                void moveSheet(s.sheetId, 1);
-              }}
-            >
-              ›
-            </button>
-          </span>
         </div>
       ))}
       <button className="calcite-tab-add" onClick={() => void addSheet()} title="New sheet">
         +
       </button>
+      {menuFor && (
+        <div className="calcite-popover" style={{ position: 'fixed', left: menuFor.x, top: menuFor.y }}>
+          <button disabled={menuIdx() === 0} onClick={() => { void moveSheet(menuFor.sheetId, -1); setMenuFor(null); }}>
+            Move left
+          </button>
+          <button disabled={menuIdx() === sheets.length - 1} onClick={() => { void moveSheet(menuFor.sheetId, 1); setMenuFor(null); }}>
+            Move right
+          </button>
+        </div>
+      )}
     </div>
   );
 }

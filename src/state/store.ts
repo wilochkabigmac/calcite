@@ -192,12 +192,13 @@ export const useStore = create<CalciteState>((set, get) => ({
   addSheet: async () => {
     const current = get().current;
     if (!current) return;
+    const newSheetId = uuid();
     const manifest = {
       ...current.manifest,
       sheets: [
         ...current.manifest.sheets,
         {
-          sheetId: uuid(),
+          sheetId: newSheetId,
           name: `Sheet ${current.manifest.sheets.length + 1}`,
           order: current.manifest.sheets.length,
         },
@@ -206,7 +207,19 @@ export const useStore = create<CalciteState>((set, get) => ({
     const next = { ...current, manifest };
     set({ current: next });
     await api.saveManifest(manifest);
-    await get().setActiveSheet(manifest.sheets[manifest.sheets.length - 1].sheetId);
+    // The sheet file must exist before switching to it — load_sheet reads
+    // sheets/<sheetId>.json. (Root cause of "sheet switching stopped
+    // working": manifest was saved without the sheet file.)
+    await api.saveSheet(newSheetId, {
+      schemaVersion: 1,
+      sheetId: newSheetId,
+      projectId: manifest.projectId,
+      name: manifest.sheets[manifest.sheets.length - 1].name,
+      viewport: { x: 0, y: 0, zoom: 1 },
+      nodes: [],
+      edges: [],
+    });
+    await get().setActiveSheet(newSheetId);
   },
 
   renameSheet: async (sheetId, name) => {

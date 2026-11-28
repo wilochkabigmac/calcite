@@ -260,11 +260,6 @@ select {
 
 .calcite-tab-movers {
   display: none;
-  gap: 0;
-}
-
-.calcite-tab:hover .calcite-tab-movers {
-  display: inline-flex;
 }
 
 .calcite-tab-add {
@@ -599,6 +594,12 @@ select {
 
 .react-flow__edge-path {
   stroke: var(--text-dim);
+}
+
+/* Selection highlight (RF's defaults only style its built-in node types). */
+.react-flow__node.selected .calcite-node {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
 }
 
 /* ---------- overlays ---------- */

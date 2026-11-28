@@ -181,11 +181,24 @@ pub fn save_manifest(state: State<AppState>, manifest: ProjectManifest) -> AppRe
 pub fn load_sheet(state: State<AppState>, sheet_id: String) -> AppResult<Value> {
     let session = require_session(&state)?;
     let path = session.sheet_path(&sheet_id);
-    let text = std::fs::read_to_string(&path)
-        .map_err(|_| AppError(format!("Sheet file missing: {}", path.display())))?;
-    let sheet: Value = serde_json::from_str(&text)
-        .map_err(|e| AppError(format!("Corrupt sheet file: {e}")))?;
-    Ok(sheet)
+    match std::fs::read_to_string(&path) {
+        Ok(text) => {
+            let sheet: Value = serde_json::from_str(&text)
+                .map_err(|e| AppError(format!("Corrupt sheet file: {e}")))?;
+            Ok(sheet)
+        }
+        // A manifest-listed sheet with no file (e.g. crash between manifest
+        // and sheet writes) recovers as an empty sheet instead of erroring.
+        Err(_) => Ok(serde_json::json!({
+            "schemaVersion": SCHEMA_VERSION,
+            "sheetId": sheet_id,
+            "projectId": "",
+            "name": "",
+            "viewport": { "x": 0, "y": 0, "zoom": 1 },
+            "nodes": [],
+            "edges": []
+        })),
+    }
 }
 
 #[tauri::command]
