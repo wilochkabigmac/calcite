@@ -126,7 +126,7 @@ export function newCalciteNode(
 ): CalciteNode {
   const now = new Date().toISOString();
   return {
-    id: crypto.randomUUID(),
+    id: uuid(),
     type: defaults?.type ?? 'logic',
     shape: defaults?.shape ?? 'rect',
     color: defaults?.color ?? null,
@@ -151,7 +151,7 @@ export function newCalciteEdge(
   defaults?: { edgeType?: EdgeType; path?: EdgePath },
 ): CalciteEdge {
   return {
-    id: crypto.randomUUID(),
+    id: uuid(),
     source,
     target,
     edgeType: defaults?.edgeType ?? 'depends-on',
@@ -159,4 +159,22 @@ export function newCalciteEdge(
     label: '',
     style: 'solid',
   };
+}
+
+// crypto.randomUUID() requires a secure context; WebKitGTK serving the dev
+// server over plain http may not provide one. Fallback keeps UUIDs (ground
+// rule 5) working everywhere.
+export function uuid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  const hex = Array.from({ length: 16 }, () =>
+    Math.floor(Math.random() * 256)
+      .toString(16)
+      .padStart(2, '0'),
+  );
+  hex[6] = ((parseInt(hex[6], 16) & 0x0f) | 0x40).toString(16).padStart(2, '0');
+  hex[8] = ((parseInt(hex[8], 16) & 0x3f) | 0x80).toString(16).padStart(2, '0');
+  const h = hex.join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }

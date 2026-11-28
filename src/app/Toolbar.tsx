@@ -7,12 +7,10 @@ import type {
   NodeShape,
 } from '../types';
 import {
-  ArrowToolIcon,
   ChevronDownIcon,
   CursorIcon,
   FreehandIcon,
   HandIcon,
-  NodeToolIcon,
   PathCurvedIcon,
   PathStepIcon,
   PathStraightIcon,
@@ -117,7 +115,6 @@ export function Toolbar() {
             onClick={() => setTool('node')}
             aria-label="Node tool"
           >
-            <NodeToolIcon />
             <ShapeGlyph />
           </button>
           <button
@@ -162,7 +159,6 @@ export function Toolbar() {
             onClick={() => setTool('arrow')}
             aria-label="Arrow tool"
           >
-            <ArrowToolIcon />
             <PathGlyph />
           </button>
           <button

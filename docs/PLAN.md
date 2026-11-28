@@ -183,6 +183,13 @@ All return `Result<T, AppError>`: `create_project(rootPath, name)`, `open_projec
 
 ---
 
+- **RF v13 architecture notes (learned the hard way — do not regress):**
+  - The pane (`.react-flow__pane`, zIndex 1) is the **topmost** layer; node wrappers never receive pointer events. Node hit-testing must be **geometric** (iterate `.react-flow__node` rects against the cursor) — `closest('.react-flow__node')` / `elementFromPoint` can never find nodes.
+  - Custom gestures (node/arrow tools) therefore use a native **capture-phase** mousedown listener on the canvas wrapper; React's `onMouseDown` on an ancestor is not guaranteed to fire.
+  - **Never rebuild sheet state for dimension/select node changes** — RF re-measures fresh node objects and re-emits, an infinite loop that starves the debounced save (its timer keeps resetting). Only `position` and `remove` changes reach the store; `select` mirrors into component-level `selectedIds` state; `dimensions` is ignored.
+  - `crypto.randomUUID()` requires a secure context; WebKitGTK dev (plain http) may not provide one → `uuid()` helper with Math.random fallback in types.ts.
+- **Headless UI test:** `node scripts/ui-test.mjs` (playwright-core + system Chromium, Tauri IPC mocked via `window.__TAURI_INTERNALS__`) covers: project creation flow, bare-click node creation, drag-to-size, arrow drag connect, marquee select, LMB-no-pan, MMB-pan. Run it after every canvas gesture change.
+
 ## Step prompts (execute in order)
 
 ### Step 0 — Repository and scaffold

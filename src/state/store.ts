@@ -10,6 +10,7 @@ import type {
   Theme,
 } from '../types';
 import { api } from '../io/api';
+import { uuid } from '../types';
 
 // Zustand store: app shell state (PLAN.md §7 src/state).
 // Sheets are cached in memory after first open; edits mark them dirty and a
@@ -196,7 +197,7 @@ export const useStore = create<CalciteState>((set, get) => ({
       sheets: [
         ...current.manifest.sheets,
         {
-          sheetId: crypto.randomUUID(),
+          sheetId: uuid(),
           name: `Sheet ${current.manifest.sheets.length + 1}`,
           order: current.manifest.sheets.length,
         },
@@ -270,3 +271,8 @@ export const useStore = create<CalciteState>((set, get) => ({
     }
   },
 }));
+
+// Dev-only handle for tests/debugging (stripped in production builds).
+if (import.meta.env.DEV) {
+  (window as unknown as { __calciteStore?: unknown }).__calciteStore = useStore;
+}
