@@ -162,11 +162,17 @@ All return `Result<T, AppError>`: `create_project(rootPath, name)`, `open_projec
 ### R. Key UI behaviors
 
 - **Left icon rail** (always visible, vector icons + tooltips): Work (pencil), Projects (file), Prompt History (book), Settings (gear). Work shows the canvas; the other three **replace the work area** with full-area panels (not sidebar-embedded).
-- **Top toolbar** (below the sheet tabs, Work view only, Office-like tool model):
-  - Tool select: **Select** (default; move/connect/pan) | **Node** | **Arrow**.
-  - Node tool options: node type dropdown (logic/note/todo/media/group), shape dropdown (rect/diamond/circle/rounded), fill color picker. Double-click on the pane places a node with those defaults.
-  - Arrow tool options: edge type dropdown (depends-on/blocks/references/implements), path dropdown (straight/curved/step). Click node → node to draw an edge with those defaults; click pane or Escape cancels a pending source. Handle-drag connections also use the arrow defaults.
-  - Disabled placeholder slots for Freehand and Shapes (deferred per §8) so the tool model is stable.
+- **Top toolbar** (below the sheet tabs, Work view only, Office-like tool model, icon buttons):
+  - Tools (icons): **Cursor** (select/move, default) | **Hand** (pan) | **Node** | **Arrow**; disabled placeholder slots for Freehand and Shapes (deferred per §8).
+  - **Shape dropdown (node tool) and Path dropdown (arrow tool) open as popovers under their tool button.** Type dropdowns and fill color stay inline in the toolbar.
+  - Node tool options: node type dropdown, shape popover (rect/diamond/circle/rounded), fill color picker.
+  - Arrow tool options: edge type dropdown, path popover (curved/straight/step).
+- **Toolbar modes & mouse interaction rules (authoritative):**
+  - **Global:** left-click NEVER pans the canvas unless in Hand mode. Middle-click drag pans in any mode.
+  - **Cursor mode:** LMB drag on empty space draws a marquee selection box; LMB drag on a node moves it together with all other selected nodes.
+  - **Hand mode:** LMB drag pans across the canvas.
+  - **Node mode:** LMB drag on empty canvas renders a live resizing preview of the new node; releasing LMB creates the node at that size (a plain click creates the default size). Double-click also places a default-size node.
+  - **Arrow mode:** LMB press on a source node and drag renders a live preview arrow; releasing on the target node finalizes the connection with the current type/path defaults; releasing elsewhere cancels.
 - **Canvas controls** (+ / − / fit-view) are positioned top-right.
 - Sheet tabs: one per sheet; switching swaps React Flow data; sheets stay in memory. Double-click pane zoom is disabled (double-click is node placement).
 - Selection: rubber-band + click/ctrl-click. Selecting an edge highlights only — never auto-selects nodes. No parent auto-targeting, ever.

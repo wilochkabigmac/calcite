@@ -18,7 +18,7 @@ import { api } from '../io/api';
 const SAVE_DEBOUNCE_MS = 400;
 
 export type View = 'work' | 'projects' | 'history' | 'settings';
-export type Tool = 'select' | 'node' | 'arrow';
+export type Tool = 'select' | 'hand' | 'node' | 'arrow';
 
 export interface NodeToolDefaults {
   type: CalciteNodeType;

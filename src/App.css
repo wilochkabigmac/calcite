@@ -274,22 +274,105 @@ select {
   padding: 4px 10px;
 }
 
-/* ---------- canvas ---------- */
+/* ---------- toolbar ---------- */
 
 .calcite-toolbar {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 6px;
   padding: 4px 8px;
   background: var(--panel);
   border-bottom: 1px solid var(--panel-border);
   flex-wrap: wrap;
 }
 
+.calcite-tool-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.calcite-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 32px;
+  height: 30px;
+  padding: 0;
+  color: var(--text-dim);
+}
+
+.calcite-tool-btn.with-chevron {
+  width: auto;
+  padding: 0 8px;
+}
+
+.calcite-tool-btn:hover {
+  color: var(--text);
+}
+
+.calcite-tool-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.calcite-tool-btn.disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.calcite-shape-glyph {
+  font-size: 14px;
+  line-height: 1;
+}
+
+.calcite-popover {
+  position: absolute;
+  top: 34px;
+  left: 0;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  z-index: 50;
+  min-width: 130px;
+}
+
+.calcite-popover button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  text-align: left;
+  padding: 6px 10px;
+  border-radius: 6px;
+  color: var(--text);
+}
+
+.calcite-popover button:hover {
+  background: var(--bg);
+}
+
+.calcite-popover button.active {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.calcite-toolbar-sep {
+  width: 1px;
+  align-self: stretch;
+  background: var(--panel-border);
+  margin: 2px 4px;
+}
+
 .calcite-toolbar-group {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
 }
 
 .calcite-toolbar-group label {
@@ -300,16 +383,16 @@ select {
   color: var(--text-dim);
 }
 
-.calcite-toolbar button.active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
+.calcite-toolbar-group input[type='color'] {
+  padding: 0;
+  width: 28px;
+  height: 24px;
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  background: none;
 }
 
-.calcite-toolbar button.disabled {
-  opacity: 0.35;
-  cursor: default;
-}
+/* ---------- canvas ---------- */
 
 .calcite-canvas {
   flex: 1;
@@ -319,6 +402,39 @@ select {
 
 .calcite-canvas.tool-arrow {
   cursor: crosshair;
+}
+
+.calcite-canvas.tool-hand {
+  cursor: grab;
+}
+
+.calcite-canvas.tool-hand:active {
+  cursor: grabbing;
+}
+
+.calcite-canvas.tool-node {
+  cursor: crosshair;
+}
+
+.calcite-preview-node .calcite-node {
+  border-style: dashed;
+  opacity: 0.75;
+  height: 100%;
+}
+
+.calcite-arrow-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9;
+  overflow: visible;
+}
+
+.calcite-arrow-preview {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
 }
 
 .calcite-canvas-controls {

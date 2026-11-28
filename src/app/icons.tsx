@@ -46,3 +46,91 @@ export function GearIcon() {
     </Svg>
   );
 }
+
+// ----- toolbar tool icons -----
+
+function StrokeSvg({ children }: { children: React.ReactNode }) {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  );
+}
+
+export function CursorIcon() {
+  // Material "near_me" — selection cursor.
+  return (
+    <Svg>
+      <path d="M21 3L3 10.53v.98l6.84 2.65L12.48 21h.98L21 3z" />
+    </Svg>
+  );
+}
+
+export function HandIcon() {
+  // Material "pan_tool" — pan mode.
+  return (
+    <Svg>
+      <path d="M23 5.5V20c0 2.2-1.8 4-4 4h-7.3c-1.08 0-2.1-.43-2.85-1.19L1 14.83s1.26-1.23 1.3-1.25c.22-.19.49-.29.79-.29.22 0 .42.06.6.16.04.01 4.31 2.46 4.31 2.46V4c0-.83.67-1.5 1.5-1.5S11 3.17 11 4v7h1V1.5c0-.83.67-1.5 1.5-1.5S15 .67 15 1.5V11h1V2.5c0-.83.67-1.5 1.5-1.5s1.5.67 1.5 1.5V11h1V5.5c0-.83.67-1.5 1.5-1.5s1.5.67 1.5 1.5z" />
+    </Svg>
+  );
+}
+
+export function NodeToolIcon() {
+  // Node with handles: square + four connection dots.
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" />
+      <circle cx="12" cy="3" r="2" fill="currentColor" opacity="0.55" />
+      <circle cx="12" cy="21" r="2" fill="currentColor" opacity="0.55" />
+      <circle cx="3" cy="12" r="2" fill="currentColor" opacity="0.55" />
+      <circle cx="21" cy="12" r="2" fill="currentColor" opacity="0.55" />
+    </svg>
+  );
+}
+
+export function ArrowToolIcon() {
+  // Curved arrow.
+  return (
+    <StrokeSvg>
+      <path d="M4 19c0-8 8-14 15-14" />
+      <path d="M15 3l4 2-2 4" />
+    </StrokeSvg>
+  );
+}
+
+export function FreehandIcon() {
+  // Material "gesture" — scribble.
+  return (
+    <Svg>
+      <path d="M4.59 6.89c.7-.71 1.4-1.35 1.71-1.22.5.2 0 1.03-.3 1.52-.25.42-2.86 3.89-2.86 6.31 0 1.28.48 2.34 1.34 2.98.75.56 1.74.73 2.64.46 1.07-.31 1.95-1.4 3.06-2.77 1.21-1.49 2.83-3.44 4.08-3.44 1.63 0 1.65 1.01 1.76 1.79-3.78.64-5.38 3.67-5.38 5.37 0 1.7 1.44 3.09 3.21 3.09 1.63 0 4.29-1.33 4.69-6.1H21v-2.5h-2.47c-.15-1.65-1.09-4.2-4.03-4.2-2.25 0-4.18 1.91-4.94 2.84-.58.73-2.06 2.48-2.29 2.72-.25.3-.68.84-1.11.84-.47 0-.77-.88-.77-1.5 0-1.5 2.55-4.28 3.42-5.2 1.2-1.24 1.95-2.14 1.95-3.54C10.76 3.14 9.53 2 7.97 2 6.06 2 5.17 3.65 4.59 6.89z" />
+    </Svg>
+  );
+}
+
+export function ShapesIcon() {
+  // Square + circle composite.
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="3" y="3" width="10" height="10" rx="1.5" fill="currentColor" opacity="0.55" />
+      <circle cx="16.5" cy="16.5" r="5.5" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function ChevronDownIcon() {
+  return (
+    <StrokeSvg>
+      <path d="M6 9l6 6 6-6" />
+    </StrokeSvg>
+  );
+}
