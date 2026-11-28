@@ -496,6 +496,14 @@ select {
   stroke-dasharray: 6 4;
 }
 
+.calcite-marquee {
+  position: absolute;
+  border: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  pointer-events: none;
+  z-index: 8;
+}
+
 .calcite-canvas-controls {
   position: absolute;
   top: 12px;

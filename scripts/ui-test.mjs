@@ -125,10 +125,46 @@ const selBefore = await page.locator('.react-flow__node.selected').count();
 await page.mouse.move(350, 250);
 await page.mouse.down();
 await page.mouse.move(700, 480, { steps: 8 });
+await page.waitForTimeout(100);
 await page.mouse.up();
 await page.waitForTimeout(300);
 const selAfter = await page.locator('.react-flow__node.selected').count();
 check('marquee selects nodes in Cursor mode', selAfter > selBefore, `before=${selBefore} after=${selAfter}`);
+
+// --- marquee precision: only the partially overlapping node ---
+await page.mouse.click(950, 650); // clear
+await page.waitForTimeout(150);
+// tiny marquee whose corner barely overlaps node1's rect (600,400)
+await page.mouse.move(580, 380);
+await page.mouse.down();
+await page.mouse.move(640, 430, { steps: 4 });
+await page.mouse.up();
+await page.waitForTimeout(250);
+const n1Sel = await page.locator('.react-flow__node.selected').count();
+check('partial-overlap marquee selects exactly that node', n1Sel === 1, `selected=${n1Sel}`);
+
+// --- marquee over empty canvas selects nothing ---
+await page.mouse.click(950, 650); // clear
+await page.waitForTimeout(150);
+await page.mouse.move(850, 550);
+await page.mouse.down();
+await page.mouse.move(1000, 700, { steps: 4 });
+await page.mouse.up();
+await page.waitForTimeout(250);
+const emptySel = await page.locator('.react-flow__node.selected').count();
+check('marquee over empty area selects nothing', emptySel === 0, `selected=${emptySel}`);
+
+// --- bare click on empty canvas clears selection ---
+await page.mouse.move(350, 250);
+await page.mouse.down();
+await page.mouse.move(700, 480, { steps: 6 });
+await page.mouse.up();
+await page.waitForTimeout(200);
+const selMid = await page.locator('.react-flow__node.selected').count();
+await page.mouse.click(900, 620);
+await page.waitForTimeout(250);
+const selEnd = await page.locator('.react-flow__node.selected').count();
+check('bare click on empty canvas clears selection', selMid > 0 && selEnd === 0, `${selMid} -> ${selEnd}`);
 
 // --- LMB drag on empty canvas must NOT pan in Cursor mode ---
 const vpBefore = await page.evaluate(() => getComputedStyle(document.querySelector('.react-flow__viewport')).transform);

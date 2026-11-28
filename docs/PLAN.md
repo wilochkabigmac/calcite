@@ -175,7 +175,8 @@ All return `Result<T, AppError>`: `create_project(rootPath, name)`, `open_projec
   - **Arrow mode:** LMB press on a source node and drag renders a live preview arrow; releasing on the target node finalizes the connection with the current type/path defaults; releasing elsewhere cancels.
 - **Canvas controls** (+ / − / fit-view) are positioned top-right.
 - Sheet tabs: one per sheet; switching swaps React Flow data; sheets stay in memory. Double-click pane zoom is disabled (double-click is node placement).
-- Selection: rubber-band + click/ctrl-click. Selecting an edge highlights only — never auto-selects nodes. No parent auto-targeting, ever.
+- **Editing (Step 2):** double-click a node (Cursor mode) → inline edit title + content directly on the node (Esc/blur commits). The inspector panel edits all fields of the selected object (title, content, type, shape, status, priority, color; edge: type, path, label, style). Single-click selects; text editing never starts from single click.
+- **Selection (app-owned, not RF's selectionOnDrag):** in Cursor mode, LMB drag on empty canvas draws the app's own marquee; a node is selected iff its DOM rect intersects the marquee (partial overlap counts, live during the drag). Bare click on empty canvas clears the selection. Selection is component state stamped onto rendered nodes (`selected`), never persisted. RF's `selectionOnDrag` stays off.
 - Prompt flow: select nodes → toolbar button / `Ctrl+Enter` → **review dialog** (three groups: Implement / Context only / Exclude, per-node override dropdown + comment field) → Generate → prompt view → Copy. On generate: targets → `prompted`, history file written.
 - History panel: entries with comment/date/node count; click → open sheet, center, highlight; missing → "N of M nodes missing" banner, prompt still viewable; "Mark targets done" chip per entry.
 - Mark done must be trivially cheap: multi-select context menu, bulk from history, `Ctrl+D`.

@@ -132,8 +132,13 @@ function CanvasInner() {
   const gestureRef = useRef<{
     creating: { x0: number; y0: number } | null;
     arrowFrom: { id: string; x: number; y: number } | null;
+    marquee: { x1: number; y1: number } | null;
     dragged: boolean;
-  }>({ creating: null, arrowFrom: null, dragged: false });
+  }>({ creating: null, arrowFrom: null, marquee: null, dragged: false });
+
+  // App-owned marquee selection rect (screen coords, relative to the canvas
+  // wrapper). PLAN.md: a node is selected iff its rect intersects the marquee.
+  const [marquee, setMarquee] = useState<{ left: number; top: number; w: number; h: number } | null>(null);
 
   const setPreview = useCallback((n: CalciteNode | null) => {
     previewRef.current = n;
@@ -146,8 +151,10 @@ function CanvasInner() {
       if (e.key === 'Escape') {
         gestureRef.current.creating = null;
         gestureRef.current.arrowFrom = null;
+        gestureRef.current.marquee = null;
         setPreview(null);
         setArrowPreview(null);
+        setMarquee(null);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -290,11 +297,28 @@ function CanvasInner() {
   useEffect(() => {
     const el = wrapperRef.current;
     if (!el) return;
-    if (tool !== 'node' && tool !== 'arrow') return;
+    if (tool !== 'node' && tool !== 'arrow' && tool !== 'select') return;
 
     const onMouseDown = (e: MouseEvent) => {
       if (e.button !== 0) return;
       if ((e.target as Element).closest('.calcite-canvas-controls')) return;
+
+      if (tool === 'select') {
+        // Pressing on a node lets RF handle click-select/drag; empty canvas
+        // starts the app-owned marquee.
+        if (nodeAtPoint(e.clientX, e.clientY)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const r = el.getBoundingClientRect();
+        gestureRef.current = {
+          creating: null,
+          arrowFrom: null,
+          marquee: { x1: e.clientX - r.left, y1: e.clientY - r.top },
+          dragged: false,
+        };
+        setMarquee({ left: e.clientX - r.left, top: e.clientY - r.top, w: 0, h: 0 });
+        return;
+      }
 
       if (tool === 'node') {
         // Pressing on an existing node lets RF move it; only empty canvas
@@ -306,6 +330,7 @@ function CanvasInner() {
         gestureRef.current = {
           creating: { x0: start.x, y0: start.y },
           arrowFrom: null,
+          marquee: null,
           dragged: false,
         };
         const node = newCalciteNode({ x: start.x, y: start.y }, nodeTool);
@@ -326,7 +351,7 @@ function CanvasInner() {
       const from = r
         ? screenToFlowPosition({ x: r.left + r.width / 2, y: r.top + r.height / 2 })
         : screenToFlowPosition({ x: e.clientX, y: e.clientY });
-      gestureRef.current = { creating: null, arrowFrom: { id: sourceId, x: from.x, y: from.y }, dragged: false };
+      gestureRef.current = { creating: null, arrowFrom: { id: sourceId, x: from.x, y: from.y }, marquee: null, dragged: false };
       setArrowPreview({ sourceId, from, to: from });
     };
 
@@ -350,6 +375,34 @@ function CanvasInner() {
       if (g.arrowFrom) {
         const to = screenToFlowPosition({ x: e.clientX, y: e.clientY });
         setArrowPreview((prev) => (prev ? { ...prev, to } : prev));
+      }
+      if (g.marquee) {
+        const r = el.getBoundingClientRect();
+        const x2 = e.clientX - r.left;
+        const y2 = e.clientY - r.top;
+        setMarquee({
+          left: Math.min(g.marquee.x1, x2),
+          top: Math.min(g.marquee.y1, y2),
+          w: Math.abs(x2 - g.marquee.x1),
+          h: Math.abs(y2 - g.marquee.y1),
+        });
+        if (Math.abs(x2 - g.marquee.x1) > 2 || Math.abs(y2 - g.marquee.y1) > 2) {
+          g.dragged = true;
+        }
+        // Live selection: a node is selected iff its rect intersects.
+        const mL = Math.min(g.marquee.x1, x2);
+        const mT = Math.min(g.marquee.y1, y2);
+        const mR = Math.max(g.marquee.x1, x2);
+        const mB = Math.max(g.marquee.y1, y2);
+        const ids = new Set<string>();
+        for (const nodeEl of el.querySelectorAll<HTMLElement>('.react-flow__node')) {
+          const nr = nodeEl.getBoundingClientRect();
+          if (nr.left < mR && nr.right > mL && nr.top < mB && nr.bottom > mT) {
+            const id = nodeEl.getAttribute('data-id');
+            if (id) ids.add(id);
+          }
+        }
+        setSelectedIds(ids);
       }
     };
 
@@ -385,13 +438,37 @@ function CanvasInner() {
           addEdgeWith(sourceId, targetId);
         }
       }
+
+      // Marquee: keep the selection; a bare click on empty canvas clears it.
+      if (g.marquee) {
+        g.marquee = null;
+        setMarquee(null);
+        if (!g.dragged) setSelectedIds(new Set());
+        suppressNextClick = true;
+      }
     };
 
+    // RF's pane click handler deselects everything ("clicked empty canvas").
+    // A marquee drag ends with a click event on the pane — without this
+    // suppressor, RF emits a select:false echo that wipes the marquee result.
+    let suppressNextClick = false;
+    const onClick = (e: MouseEvent) => {
+      if (!suppressNextClick) return;
+      suppressNextClick = false;
+      e.stopPropagation();
+      e.preventDefault();
+    };
+    const disarm = () => { suppressNextClick = false; };
+
     el.addEventListener('mousedown', onMouseDown, true);
+    el.addEventListener('click', onClick, true);
+    el.addEventListener('dblclick', disarm, true);
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
     return () => {
       el.removeEventListener('mousedown', onMouseDown, true);
+      el.removeEventListener('click', onClick, true);
+      el.removeEventListener('dblclick', disarm, true);
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
     };
@@ -457,7 +534,8 @@ function CanvasInner() {
         zoomOnDoubleClick={false}
         // Global rule: LMB never pans except Hand mode; middle-drag pans always.
         panOnDrag={tool === 'hand' ? true : [1]}
-        selectionOnDrag={tool === 'select'}
+        // Marquee is app-owned (PLAN.md §R) — deterministic partial-overlap.
+        selectionOnDrag={false}
         nodesDraggable={tool !== 'hand' && tool !== 'arrow'}
         minZoom={0.1}
         maxZoom={4}
@@ -467,6 +545,12 @@ function CanvasInner() {
         <Background variant={BackgroundVariant.Dots} gap={24} size={1} />
       </ReactFlow>
       {arrowOverlay}
+      {marquee && (
+        <div
+          className="calcite-marquee"
+          style={{ left: marquee.left, top: marquee.top, width: marquee.w, height: marquee.h }}
+        />
+      )}
       <div className="calcite-canvas-controls">
         <button onClick={() => zoomBy(1.2)} title="Zoom in">+</button>
         <button onClick={() => zoomBy(1 / 1.2)} title="Zoom out">−</button>
