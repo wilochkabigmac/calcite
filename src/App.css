@@ -1,116 +1,421 @@
-.logo.vite:hover {
-  filter: drop-shadow(0 0 2em #747bff);
-}
+/* Calcite theme — CSS variables per PLAN.md (dark/light via data-theme). */
 
-.logo.react:hover {
-  filter: drop-shadow(0 0 2em #61dafb);
-}
 :root {
+  --bg: #f6f6f6;
+  --panel: #ffffff;
+  --panel-border: #dddddd;
+  --text: #1a1a1a;
+  --text-dim: #6b6b6b;
+  --accent: #4f6bed;
+  --node-bg: #ffffff;
+  --node-border: #b9b9c9;
+  --node-selected: var(--accent);
+  --danger: #c04545;
+
+  --status-draft: #9aa0a6;
+  --status-ready: #4f6bed;
+  --status-prompted: #b8860b;
+  --status-done: #2e9e5b;
+  --status-rework: #d0603c;
+
   font-family: Inter, Avenir, Helvetica, Arial, sans-serif;
-  font-size: 16px;
-  line-height: 24px;
-  font-weight: 400;
-
-  color: #0f0f0f;
-  background-color: #f6f6f6;
-
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--text);
+  background-color: var(--bg);
   -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  -webkit-text-size-adjust: 100%;
 }
 
-.container {
+:root[data-theme='dark'] {
+  --bg: #14161a;
+  --panel: #1d2026;
+  --panel-border: #2c3038;
+  --text: #e8e8ec;
+  --text-dim: #9a9aa6;
+  --node-bg: #23262e;
+  --node-border: #3a3f4c;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
   margin: 0;
-  padding-top: 10vh;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  text-align: center;
-}
-
-.logo {
-  height: 6em;
-  padding: 1.5em;
-  will-change: filter;
-  transition: 0.75s;
-}
-
-.logo.tauri:hover {
-  filter: drop-shadow(0 0 2em #24c8db);
-}
-
-.row {
-  display: flex;
-  justify-content: center;
-}
-
-a {
-  font-weight: 500;
-  color: #646cff;
-  text-decoration: inherit;
-}
-
-a:hover {
-  color: #535bf2;
-}
-
-h1 {
-  text-align: center;
-}
-
-input,
-button {
-  border-radius: 8px;
-  border: 1px solid transparent;
-  padding: 0.6em 1.2em;
-  font-size: 1em;
-  font-weight: 500;
-  font-family: inherit;
-  color: #0f0f0f;
-  background-color: #ffffff;
-  transition: border-color 0.25s;
-  box-shadow: 0 2px 2px rgba(0, 0, 0, 0.2);
+  height: 100%;
+  overflow: hidden;
 }
 
 button {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  padding: 4px 10px;
   cursor: pointer;
 }
 
 button:hover {
-  border-color: #396cd8;
+  border-color: var(--accent);
 }
-button:active {
-  border-color: #396cd8;
-  background-color: #e8e8e8;
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+button.small {
+  padding: 1px 7px;
+  font-size: 12px;
+}
+
+button.ghost {
+  border: none;
+  color: var(--text-dim);
+}
+
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 input,
-button {
-  outline: none;
+select {
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  padding: 4px 8px;
 }
 
-#greet-input {
-  margin-right: 5px;
+/* ---------- shell ---------- */
+
+.calcite-shell {
+  display: flex;
+  height: 100vh;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    color: #f6f6f6;
-    background-color: #2f2f2f;
-  }
+.calcite-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
 
-  a:hover {
-    color: #24c8db;
-  }
+.calcite-welcome {
+  margin: auto;
+  text-align: center;
+  color: var(--text-dim);
+}
 
-  input,
-  button {
-    color: #ffffff;
-    background-color: #0f0f0f98;
-  }
-  button:active {
-    background-color: #0f0f0f69;
-  }
+.calcite-welcome h1 {
+  color: var(--text);
+  margin-bottom: 4px;
+}
+
+/* ---------- sidebar ---------- */
+
+.calcite-sidebar {
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border-right: 1px solid var(--panel-border);
+  min-height: 0;
+}
+
+.calcite-sidebar.expanded {
+  width: 220px;
+}
+
+.calcite-sidebar.collapsed {
+  width: 48px;
+}
+
+.calcite-sidebar-toggle {
+  border: none;
+  align-self: flex-end;
+  color: var(--text-dim);
+  font-size: 16px;
+  padding: 6px 10px;
+}
+
+.calcite-sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 6px;
+}
+
+.calcite-sidebar-nav button {
+  border: none;
+  text-align: left;
+  padding: 6px 10px;
+  border-radius: 6px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.calcite-sidebar-nav button.active {
+  background: var(--bg);
+  color: var(--text);
+}
+
+.calcite-sidebar-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+  border-top: 1px solid var(--panel-border);
+}
+
+.calcite-panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.calcite-current-project {
+  background: var(--bg);
+  border-radius: 6px;
+  padding: 6px 8px;
+  margin-bottom: 8px;
+}
+
+.calcite-current-name {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.calcite-project-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.calcite-project-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 5px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.calcite-project-list li:hover {
+  background: var(--bg);
+}
+
+.calcite-project-list li.active {
+  background: var(--bg);
+  font-weight: 600;
+}
+
+.calcite-empty {
+  color: var(--text-dim);
+  font-size: 13px;
+  padding: 8px 2px;
+}
+
+.calcite-hint {
+  color: var(--text-dim);
+  font-size: 12px;
+  margin-top: 6px;
+}
+
+/* ---------- tab bar ---------- */
+
+.calcite-tabbar {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--panel-border);
+  padding: 4px 6px 0;
+}
+
+.calcite-tab {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  cursor: pointer;
+  color: var(--text-dim);
+  user-select: none;
+}
+
+.calcite-tab.active {
+  background: var(--bg);
+  border-color: var(--panel-border);
+  color: var(--text);
+}
+
+.calcite-tab input {
+  width: 90px;
+  padding: 1px 4px;
+}
+
+.calcite-tab-movers {
+  display: none;
+  gap: 0;
+}
+
+.calcite-tab:hover .calcite-tab-movers {
+  display: inline-flex;
+}
+
+.calcite-tab-add {
+  border: none;
+  color: var(--text-dim);
+  font-size: 16px;
+  padding: 4px 10px;
+}
+
+/* ---------- canvas ---------- */
+
+.calcite-canvas {
+  flex: 1;
+  min-height: 0;
+}
+
+.calcite-node {
+  background: var(--node-bg);
+  border: 1.5px solid var(--node-border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  color: var(--text);
+}
+
+.shape-rounded {
+  border-radius: 16px;
+}
+
+.shape-diamond {
+  border-radius: 4px;
+  transform: rotate(45deg);
+}
+
+.type-note {
+  border-style: dashed;
+}
+
+.calcite-node-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.calcite-node-title {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.calcite-node-status {
+  font-size: 10px;
+  color: #fff;
+  border-radius: 8px;
+  padding: 1px 6px;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.calcite-node-type {
+  font-size: 10px;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.calcite-node-content {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--text-dim);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.react-flow__handle {
+  background: var(--node-border);
+}
+
+.react-flow__edge-path {
+  stroke: var(--text-dim);
+}
+
+/* ---------- overlays ---------- */
+
+.calcite-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+
+.calcite-dialog {
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  padding: 16px;
+  width: 320px;
+}
+
+.calcite-dialog h3 {
+  margin: 0 0 12px;
+}
+
+.calcite-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--text-dim);
+  margin-bottom: 8px;
+}
+
+.calcite-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.calcite-error {
+  color: var(--danger);
+  font-size: 12px;
+}
+
+.calcite-error-bar {
+  position: fixed;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--danger);
+  color: #fff;
+  border-radius: 8px;
+  padding: 6px 14px;
+  cursor: pointer;
+  z-index: 200;
+  max-width: 80vw;
+}
+
+.calcite-dismiss {
+  margin-left: 8px;
+  font-weight: 700;
 }

@@ -1,0 +1,148 @@
+// Canonical Calcite schemas — mirrors docs/PLAN.md §R exactly.
+// IDs are UUID v4, generated at creation, never positional (ground rule 5).
+
+export type NodeStatus = 'draft' | 'ready' | 'prompted' | 'done' | 'rework';
+export type CalciteNodeType = 'logic' | 'note' | 'todo' | 'media' | 'group';
+export type NodeShape = 'rect' | 'diamond' | 'circle' | 'rounded';
+export type EdgeType = 'depends-on' | 'blocks' | 'references' | 'implements';
+export type EdgeStyle = 'solid' | 'dashed';
+export type AttachmentKind = 'image' | 'gif' | 'url' | 'textfile' | 'otherfile';
+export type AttachmentState = 'linked-path' | 'linked-url' | 'asset' | 'broken';
+
+export interface Attachment {
+  id: string;
+  kind: AttachmentKind;
+  source: 'path' | 'url' | 'asset';
+  path?: string;
+  url?: string;
+  assetFile?: string;
+  originPath?: string;
+  originUrl?: string;
+  state: AttachmentState;
+  width: number | null;
+  height: number | null;
+}
+
+export interface NodeLink {
+  type: 'node-ref';
+  sheetId: string;
+  nodeId: string;
+  title: string;
+}
+
+export interface CalciteNode {
+  id: string;
+  type: CalciteNodeType;
+  shape: NodeShape;
+  title: string;
+  content: string;
+  status: NodeStatus;
+  statusHash: string | null;
+  priority: number | null;
+  changeRequests: string[];
+  attachments: Attachment[];
+  nodeLinks: NodeLink[];
+  position: { x: number; y: number };
+  size: { w: number; h: number };
+  createdAt: string;
+  updatedAt: string;
+  // React Flow requires node data to be indexable (Record<string, unknown>).
+  [key: string]: unknown;
+}
+
+export interface CalciteEdge {
+  id: string;
+  source: string;
+  target: string;
+  edgeType: EdgeType;
+  label: string;
+  style: EdgeStyle;
+}
+
+export interface Viewport {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+export interface SheetFile {
+  schemaVersion: number;
+  sheetId: string;
+  projectId: string;
+  name: string;
+  viewport: Viewport;
+  nodes: CalciteNode[];
+  edges: CalciteEdge[];
+}
+
+export interface SheetMeta {
+  sheetId: string;
+  name: string;
+  order: number;
+}
+
+export interface ProjectManifest {
+  schemaVersion: number;
+  projectId: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+  sheets: SheetMeta[];
+}
+
+export interface ProjectMeta {
+  manifest: ProjectManifest;
+  path: string;
+}
+
+export type Theme = 'dark' | 'light' | 'system';
+
+export interface LlmPreset {
+  id: string;
+  name: string;
+  baseUrl: string;
+  model: string;
+  keyRef: string | null;
+}
+
+export interface Config {
+  schemaVersion: number;
+  theme: Theme;
+  projects: { name: string; path: string }[];
+  defaultRoot: string | null;
+  activePresetId: string | null;
+  promptTemplateOverride: string | null;
+  presets: LlmPreset[];
+}
+
+export function newCalciteNode(position: { x: number; y: number }): CalciteNode {
+  const now = new Date().toISOString();
+  return {
+    id: crypto.randomUUID(),
+    type: 'logic',
+    shape: 'rect',
+    title: 'Untitled',
+    content: '',
+    status: 'draft',
+    statusHash: null,
+    priority: null,
+    changeRequests: [],
+    attachments: [],
+    nodeLinks: [],
+    position,
+    size: { w: 220, h: 120 },
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+export function newCalciteEdge(source: string, target: string): CalciteEdge {
+  return {
+    id: crypto.randomUUID(),
+    source,
+    target,
+    edgeType: 'depends-on',
+    label: '',
+    style: 'solid',
+  };
+}
