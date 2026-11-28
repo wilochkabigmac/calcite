@@ -361,8 +361,9 @@ select {
 }
 
 .shape-diamond {
-  border-radius: 4px;
-  transform: rotate(45deg);
+  /* clip-path is layout-neutral; transform: rotate(45deg) triggers an
+     infinite ResizeObserver loop inside React Flow nodes. */
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
 }
 
 .type-note {

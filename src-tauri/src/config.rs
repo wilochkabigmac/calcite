@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::error::{AppError, AppResult};
+use crate::error::AppResult;
 use crate::fsutil::atomic_write;
 
 pub const SCHEMA_VERSION: u32 = 1;
