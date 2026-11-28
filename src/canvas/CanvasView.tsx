@@ -29,7 +29,6 @@ import {
 } from './CalciteNodeView';
 
 const nodeTypes = { calcite: CalciteNodeView };
-const DEFAULT_NODE = { w: 220, h: 120 };
 const MIN_PREVIEW = 30;
 
 function toRFNode(n: CalciteNode): CalciteRFNode {
@@ -298,34 +297,42 @@ function CanvasInner() {
     [activeSheetId, updateSheet],
   );
 
-  // Mouse mode orchestration per PLAN.md:
-  // node tool: LMB down on empty pane -> drag-to-size preview.
-  // arrow tool: LMB down on a node -> drag arrow preview.
-  const onMouseDown = useCallback(
-    (e: React.MouseEvent) => {
+  // Mouse mode orchestration per PLAN.md. Native CAPTURE-phase listener on
+  // the canvas wrapper: React Flow's own pane/node handlers run after us, so
+  // our gestures are never swallowed (a plain React onMouseDown was not
+  // guaranteed to fire — this was the "can't create nodes" bug).
+  const wrapperRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = wrapperRef.current;
+    if (!el) return;
+
+    const onMouseDown = (e: MouseEvent) => {
       if (e.button !== 0) return;
       const target = e.target as Element;
+      if (target.closest('.calcite-canvas-controls')) return;
+      if (!target.closest('.react-flow__pane') && !target.closest('.react-flow__node'))
+        return;
 
       if (tool === 'node') {
         if (target.closest('.react-flow__node')) return; // let RF move it
-        if (!target.classList.contains('react-flow__pane')) return;
+        e.preventDefault();
+        e.stopPropagation();
         const start = screenToFlowPosition({ x: e.clientX, y: e.clientY });
         creatingRef.current = { x0: start.x, y0: start.y };
-        const node = newCalciteNode(
-          { x: start.x, y: start.y },
-          nodeTool,
-        );
+        const node = newCalciteNode({ x: start.x, y: start.y }, nodeTool);
         node.size = { w: MIN_PREVIEW, h: MIN_PREVIEW };
         setPreviewNode(node);
-        e.preventDefault();
         return;
       }
 
       if (tool === 'arrow') {
         const nodeEl = target.closest('.react-flow__node');
-        if (!nodeEl) return; // click on pane cancels / does nothing
+        if (!nodeEl) return;
         const sourceId = nodeEl.getAttribute('data-id');
         if (!sourceId) return;
+        e.preventDefault();
+        e.stopPropagation();
         const rect = nodeEl.getBoundingClientRect();
         const from = screenToFlowPosition({
           x: rect.left + rect.width / 2,
@@ -333,33 +340,12 @@ function CanvasInner() {
         });
         arrowSourceRef.current = sourceId;
         setArrowPreview({ sourceId, from, to: from });
-        e.preventDefault();
       }
-    },
-    [tool, nodeTool, screenToFlowPosition],
-  );
+    };
 
-  const onPaneDoubleClick = useCallback(
-    (e: React.MouseEvent) => {
-      if (!activeSheetId || tool !== 'node') return;
-      const target = e.target as HTMLElement;
-      if (
-        !target.classList.contains('react-flow__pane') &&
-        !target.closest('.react-flow__pane')
-      )
-        return;
-      const position = screenToFlowPosition({ x: e.clientX, y: e.clientY });
-      const node = newCalciteNode(
-        { x: position.x - DEFAULT_NODE.w / 2, y: position.y - DEFAULT_NODE.h / 2 },
-        nodeTool,
-      );
-      updateSheet(activeSheetId, (draft: SheetFile) => ({
-        ...draft,
-        nodes: [...draft.nodes, node],
-      }));
-    },
-    [activeSheetId, tool, nodeTool, screenToFlowPosition, updateSheet],
-  );
+    el.addEventListener('mousedown', onMouseDown, true);
+    return () => el.removeEventListener('mousedown', onMouseDown, true);
+  }, [tool, nodeTool, activeSheetId, screenToFlowPosition]);
 
   const fitView = useCallback(() => {
     setViewport({ x: 0, y: 0, zoom: 1 }, { duration: 200 });
@@ -403,9 +389,8 @@ function CanvasInner() {
 
   return (
     <div
+      ref={wrapperRef}
       className={`calcite-canvas tool-${tool}`}
-      onDoubleClick={onPaneDoubleClick}
-      onMouseDown={onMouseDown}
       tabIndex={0}
     >
       <ReactFlow

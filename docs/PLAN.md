@@ -171,7 +171,7 @@ All return `Result<T, AppError>`: `create_project(rootPath, name)`, `open_projec
   - **Global:** left-click NEVER pans the canvas unless in Hand mode. Middle-click drag pans in any mode.
   - **Cursor mode:** LMB drag on empty space draws a marquee selection box; LMB drag on a node moves it together with all other selected nodes.
   - **Hand mode:** LMB drag pans across the canvas.
-  - **Node mode:** LMB drag on empty canvas renders a live resizing preview of the new node; releasing LMB creates the node at that size (a plain click creates the default size). Double-click also places a default-size node.
+  - **Node mode:** LMB drag on empty canvas renders a live resizing preview of the new node; releasing LMB creates the node at that size (a plain click creates the default size — this is also the quick-create).
   - **Arrow mode:** LMB press on a source node and drag renders a live preview arrow; releasing on the target node finalizes the connection with the current type/path defaults; releasing elsewhere cancels.
 - **Canvas controls** (+ / − / fit-view) are positioned top-right.
 - Sheet tabs: one per sheet; switching swaps React Flow data; sheets stay in memory. Double-click pane zoom is disabled (double-click is node placement).

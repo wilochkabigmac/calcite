@@ -134,3 +134,77 @@ export function ChevronDownIcon() {
     </StrokeSvg>
   );
 }
+
+// ----- shape / path dropdown icons (icon-only dropdowns, PLAN.md §R) -----
+
+function ShapeSvg({ children }: { children: React.ReactNode }) {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  );
+}
+
+export function ShapeRectIcon() {
+  return (
+    <ShapeSvg>
+      <rect x="3" y="5" width="18" height="14" />
+    </ShapeSvg>
+  );
+}
+
+export function ShapeRoundedIcon() {
+  return (
+    <ShapeSvg>
+      <rect x="3" y="5" width="18" height="14" rx="5" />
+    </ShapeSvg>
+  );
+}
+
+export function ShapeDiamondIcon() {
+  return (
+    <ShapeSvg>
+      <path d="M12 2l10 10-10 10L2 12z" />
+    </ShapeSvg>
+  );
+}
+
+export function ShapeCircleIcon() {
+  return (
+    <ShapeSvg>
+      <circle cx="12" cy="12" r="9" />
+    </ShapeSvg>
+  );
+}
+
+export function PathCurvedIcon() {
+  return (
+    <ShapeSvg>
+      <path d="M3 19C6 6 16 5 21 10" />
+    </ShapeSvg>
+  );
+}
+
+export function PathStraightIcon() {
+  return (
+    <ShapeSvg>
+      <path d="M3 19L21 5" />
+    </ShapeSvg>
+  );
+}
+
+export function PathStepIcon() {
+  return (
+    <ShapeSvg>
+      <path d="M3 19h9V5h9" />
+    </ShapeSvg>
+  );
+}

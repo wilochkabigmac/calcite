@@ -322,6 +322,65 @@ select {
   cursor: default;
 }
 
+/* split buttons: icon activates tool, chevron opens popover */
+.calcite-split-btn {
+  display: inline-flex;
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  overflow: visible;
+  color: var(--text-dim);
+}
+
+.calcite-split-btn.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.calcite-split-main,
+.calcite-split-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  color: inherit;
+}
+
+.calcite-split-main {
+  width: 36px;
+  height: 30px;
+  gap: 1px;
+}
+
+.calcite-split-chevron {
+  width: 16px;
+  height: 30px;
+  border-left: 1px solid var(--panel-border);
+}
+
+.calcite-split-btn.active .calcite-split-chevron {
+  border-left-color: var(--accent);
+}
+
+.calcite-split-main:hover,
+.calcite-split-chevron:hover {
+  background: var(--bg);
+}
+
+.calcite-split-btn.active .calcite-split-main {
+  color: var(--accent);
+}
+
+.calcite-popover.icons {
+  flex-direction: row;
+  min-width: 0;
+  gap: 2px;
+}
+
+.calcite-popover.icons button {
+  padding: 8px;
+  border-radius: 6px;
+}
+
 .calcite-shape-glyph {
   font-size: 14px;
   line-height: 1;

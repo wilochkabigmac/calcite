@@ -13,26 +13,36 @@ import {
   FreehandIcon,
   HandIcon,
   NodeToolIcon,
+  PathCurvedIcon,
+  PathStepIcon,
+  PathStraightIcon,
+  ShapeCircleIcon,
+  ShapeDiamondIcon,
+  ShapeRectIcon,
+  ShapeRoundedIcon,
   ShapesIcon,
 } from './icons';
 
 // Top toolbar below the sheet tabs (PLAN.md §R): icon tool buttons.
-// Shape (node) and Path (arrow) dropdowns open as popovers under their tool
-// button; type dropdowns and fill stay inline. Freehand + Shapes are reserved
-// deferred slots.
+// Node and Arrow are split buttons: clicking the icon activates the tool;
+// clicking the chevron opens the shape/path popover under the same button.
+// Dropdown items are icon-only (tooltip carries the name). Type dropdowns and
+// fill stay inline. Freehand + Shapes are reserved deferred slots.
 
 const NODE_TYPES: CalciteNodeType[] = ['logic', 'note', 'todo', 'media', 'group'];
-const SHAPES: { id: NodeShape; label: string }[] = [
-  { id: 'rect', label: 'Rectangle' },
-  { id: 'rounded', label: 'Rounded' },
-  { id: 'diamond', label: 'Diamond' },
-  { id: 'circle', label: 'Circle' },
-];
 const EDGE_TYPES: EdgeType[] = ['depends-on', 'blocks', 'references', 'implements'];
-const EDGE_PATHS: { id: EdgePath; label: string }[] = [
-  { id: 'curved', label: 'Curved' },
-  { id: 'straight', label: 'Straight' },
-  { id: 'step', label: 'L / S step' },
+
+const SHAPES: { id: NodeShape; label: string; icon: () => React.ReactElement }[] = [
+  { id: 'rect', label: 'Rectangle', icon: ShapeRectIcon },
+  { id: 'rounded', label: 'Rounded', icon: ShapeRoundedIcon },
+  { id: 'diamond', label: 'Diamond', icon: ShapeDiamondIcon },
+  { id: 'circle', label: 'Circle', icon: ShapeCircleIcon },
+];
+
+const EDGE_PATHS: { id: EdgePath; label: string; icon: () => React.ReactElement }[] = [
+  { id: 'curved', label: 'Curved', icon: PathCurvedIcon },
+  { id: 'straight', label: 'Straight', icon: PathStraightIcon },
+  { id: 'step', label: 'L / S step', icon: PathStepIcon },
 ];
 
 const COLOR_PRESETS = [
@@ -44,13 +54,6 @@ const COLOR_PRESETS = [
   '#e0f7f7',
   '#ffe9ea',
 ];
-
-const SHAPE_ICON: Record<NodeShape, string> = {
-  rect: '▢',
-  rounded: '▣',
-  diamond: '◇',
-  circle: '○',
-};
 
 function usePopover() {
   const [open, setOpen] = useState(false);
@@ -77,61 +80,72 @@ export function Toolbar() {
   const shapeMenu = usePopover();
   const pathMenu = usePopover();
 
-  const tools: {
-    id: typeof tool;
-    label: string;
-    icon: () => React.ReactElement;
-  }[] = [
-    { id: 'select', label: 'Cursor — select & move', icon: CursorIcon },
-    { id: 'hand', label: 'Hand — pan canvas', icon: HandIcon },
-    { id: 'node', label: 'Node — drag to create', icon: NodeToolIcon },
-    { id: 'arrow', label: 'Arrow — drag node to node', icon: ArrowToolIcon },
-  ];
+  const ShapeGlyph = SHAPES.find((s) => s.id === nodeTool.shape)!.icon;
+  const PathGlyph = EDGE_PATHS.find((p) => p.id === arrowTool.path)!.icon;
 
   return (
     <div className="calcite-toolbar">
-      {tools.map(({ id, label, icon: Icon }) => (
-        <div key={id} className="calcite-tool-wrap">
-          <button
-            className={`calcite-tool-btn ${tool === id ? 'active' : ''}`}
-            onClick={() => {
-              setTool(id);
-              shapeMenu.setOpen(false);
-              pathMenu.setOpen(false);
-            }}
-            title={label}
-            aria-label={label}
-          >
-            <Icon />
-          </button>
-        </div>
-      ))}
+      <div className="calcite-tool-wrap">
+        <button
+          className={`calcite-tool-btn ${tool === 'select' ? 'active' : ''}`}
+          onClick={() => setTool('select')}
+          title="Cursor — select & move (LMB never pans; middle-drag pans)"
+          aria-label="Cursor"
+        >
+          <CursorIcon />
+        </button>
+      </div>
+
+      <div className="calcite-tool-wrap">
+        <button
+          className={`calcite-tool-btn ${tool === 'hand' ? 'active' : ''}`}
+          onClick={() => setTool('hand')}
+          title="Hand — pan canvas with LMB"
+          aria-label="Hand"
+        >
+          <HandIcon />
+        </button>
+      </div>
 
       <div className="calcite-tool-wrap" ref={shapeMenu.ref}>
-        <button
-          className={`calcite-tool-btn with-chevron ${tool === 'node' ? 'active' : ''}`}
-          onClick={() => {
-            if (tool !== 'node') setTool('node');
-            shapeMenu.setOpen(!shapeMenu.open);
-          }}
-          title={`Shape: ${nodeTool.shape}`}
+        <div
+          className={`calcite-split-btn ${tool === 'node' ? 'active' : ''}`}
+          title="Node — drag on canvas to create (chevron: shape)"
         >
-          <span className="calcite-shape-glyph">{SHAPE_ICON[nodeTool.shape]}</span>
-          <ChevronDownIcon />
-        </button>
+          <button
+            className="calcite-split-main"
+            onClick={() => setTool('node')}
+            aria-label="Node tool"
+          >
+            <NodeToolIcon />
+            <ShapeGlyph />
+          </button>
+          <button
+            className="calcite-split-chevron"
+            onClick={() => {
+              setTool('node');
+              pathMenu.setOpen(false);
+              shapeMenu.setOpen(!shapeMenu.open);
+            }}
+            aria-label="Node shape"
+          >
+            <ChevronDownIcon />
+          </button>
+        </div>
         {shapeMenu.open && (
-          <div className="calcite-popover">
-            {SHAPES.map((s) => (
+          <div className="calcite-popover icons">
+            {SHAPES.map(({ id, label, icon: Icon }) => (
               <button
-                key={s.id}
-                className={nodeTool.shape === s.id ? 'active' : ''}
+                key={id}
+                className={nodeTool.shape === id ? 'active' : ''}
+                title={label}
+                aria-label={label}
                 onClick={() => {
-                  setNodeTool({ shape: s.id });
+                  setNodeTool({ shape: id });
                   shapeMenu.setOpen(false);
                 }}
               >
-                <span className="calcite-shape-glyph">{SHAPE_ICON[s.id]}</span>
-                {s.label}
+                <Icon />
               </button>
             ))}
           </div>
@@ -139,29 +153,44 @@ export function Toolbar() {
       </div>
 
       <div className="calcite-tool-wrap" ref={pathMenu.ref}>
-        <button
-          className={`calcite-tool-btn with-chevron ${tool === 'arrow' ? 'active' : ''}`}
-          onClick={() => {
-            if (tool !== 'arrow') setTool('arrow');
-            pathMenu.setOpen(!pathMenu.open);
-          }}
-          title={`Path: ${arrowTool.path}`}
+        <div
+          className={`calcite-split-btn ${tool === 'arrow' ? 'active' : ''}`}
+          title="Arrow — drag node to node (chevron: path)"
         >
-          <ArrowToolIcon />
-          <ChevronDownIcon />
-        </button>
+          <button
+            className="calcite-split-main"
+            onClick={() => setTool('arrow')}
+            aria-label="Arrow tool"
+          >
+            <ArrowToolIcon />
+            <PathGlyph />
+          </button>
+          <button
+            className="calcite-split-chevron"
+            onClick={() => {
+              setTool('arrow');
+              shapeMenu.setOpen(false);
+              pathMenu.setOpen(!pathMenu.open);
+            }}
+            aria-label="Arrow path"
+          >
+            <ChevronDownIcon />
+          </button>
+        </div>
         {pathMenu.open && (
-          <div className="calcite-popover">
-            {EDGE_PATHS.map((p) => (
+          <div className="calcite-popover icons">
+            {EDGE_PATHS.map(({ id, label, icon: Icon }) => (
               <button
-                key={p.id}
-                className={arrowTool.path === p.id ? 'active' : ''}
+                key={id}
+                className={arrowTool.path === id ? 'active' : ''}
+                title={label}
+                aria-label={label}
                 onClick={() => {
-                  setArrowTool({ path: p.id });
+                  setArrowTool({ path: id });
                   pathMenu.setOpen(false);
                 }}
               >
-                {p.label}
+                <Icon />
               </button>
             ))}
           </div>
