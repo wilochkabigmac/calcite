@@ -123,6 +123,13 @@ function CanvasInner() {
   // so we mirror selection here and stamp it onto rendered nodes.
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
+  // Stable RF node identities. RF v13 hides nodes (`visibility: hidden`)
+  // until measured; handing it fresh objects on every store update resets
+  // measurement and makes nodes vanish in webviews where ResizeObserver
+  // timing differs. Reuse the previous RF object unless the node or its
+  // selection actually changed.
+  const rfCacheRef = useRef(new Map<string, CalciteRFNode>());
+
   const [previewNode, setPreviewNode] = useState<CalciteNode | null>(null);
   const [arrowPreview, setArrowPreview] = useState<ArrowPreview | null>(null);
 
@@ -163,10 +170,20 @@ function CanvasInner() {
 
   const rfNodes = useMemo<CalciteRFNode[]>(() => {
     if (!sheet) return [];
-    const base = sheet.nodes.map((n) => ({
-      ...toRFNode(n),
-      selected: selectedIds.has(n.id),
-    }));
+    const cache = rfCacheRef.current;
+    const nextCache = new Map<string, CalciteRFNode>();
+    const base = sheet.nodes.map((n) => {
+      const sel = selectedIds.has(n.id);
+      const prev = cache.get(n.id);
+      if (prev && prev.data === n && prev.selected === sel) {
+        nextCache.set(n.id, prev);
+        return prev;
+      }
+      const rf: CalciteRFNode = { ...toRFNode(n), selected: sel };
+      nextCache.set(n.id, rf);
+      return rf;
+    });
+    rfCacheRef.current = nextCache;
     if (previewNode) {
       base.push({
         id: previewNode.id,
@@ -192,16 +209,22 @@ function CanvasInner() {
     (changes: NodeChangesetT<CalciteRFNode>) => {
       if (!activeSheetId || changes.isEmpty()) return;
 
-      // Selection is component state, not persisted sheet data.
+      // Selection is component state, not persisted sheet data. Guard: when
+      // nothing actually changes, return `prev` so no re-render happens —
+      // prevents select-echo loops between us and RF.
       const selectChanges = changes.getByType('select');
       if (selectChanges.length) {
         setSelectedIds((prev) => {
+          let changed = false;
           const next = new Set(prev);
           for (const c of selectChanges) {
-            if (c.selected) next.add(c.id);
-            else next.delete(c.id);
+            if (c.selected ? !next.has(c.id) : next.has(c.id)) {
+              changed = true;
+              if (c.selected) next.add(c.id);
+              else next.delete(c.id);
+            }
           }
-          return next;
+          return changed ? next : prev;
         });
       }
 
