@@ -20,7 +20,10 @@ export const CalciteNodeView = memo(function CalciteNodeView({
   return (
     <div
       className={`calcite-node shape-${node.shape} type-${node.type}`}
-      style={{ width: node.size.w }}
+      style={{
+        width: node.size.w,
+        background: node.color ?? undefined,
+      }}
     >
       <Handle type="target" position={Position.Top} />
       <div className="calcite-node-header">

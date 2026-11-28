@@ -8,6 +8,7 @@ export function NewProjectDialog({
 }) {
   const createProject = useStore((s) => s.createProject);
   const defaultRoot = useStore((s) => s.config.defaultRoot);
+  const setView = useStore((s) => s.setView);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -18,6 +19,7 @@ export function NewProjectDialog({
     setError(null);
     try {
       await createProject(name);
+      setView('work');
       onClose();
     } catch (e) {
       setError(String(e));
@@ -41,7 +43,7 @@ export function NewProjectDialog({
         </label>
         <div className="calcite-hint">Location: {defaultRoot}</div>
         {error && <div className="calcite-error">{error}</div>}
-        <div className="calcite-dialog-actions">
+      <div className="calcite-dialog-actions">
           <button onClick={onClose}>Cancel</button>
           <button className="primary" onClick={submit} disabled={busy}>
             Create

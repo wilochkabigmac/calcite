@@ -59,6 +59,7 @@ Sheet file: `{ schemaVersion, sheetId, projectId, name, viewport: {x,y,zoom}, no
   "id": "uuid",
   "type": "logic | note | todo | media | group",
   "shape": "rect | diamond | circle | rounded",
+  "color": "#rrggbb | null (node fill; null = theme default)",
   "title": "string",
   "content": "string (plain text v1; markdown render v1.5)",
   "status": "draft | ready | prompted | done | rework",
@@ -73,7 +74,7 @@ Sheet file: `{ schemaVersion, sheetId, projectId, name, viewport: {x,y,zoom}, no
 }
 ```
 
-`Edge`: `{ id, source, target, edgeType: "depends-on | blocks | references | implements", label, style: "solid | dashed" }` — default `depends-on`. Edges are first-class stored objects. Cross-sheet edges do not exist (node links only).
+`Edge`: `{ id, source, target, edgeType: "depends-on | blocks | references | implements", path: "straight | curved | step", style: "solid | dashed", label }` — defaults `depends-on`, `curved`, `solid`. Edges are first-class stored objects. Cross-sheet edges do not exist (node links only).
 
 `Attachment`:
 ```json
@@ -160,7 +161,14 @@ All return `Result<T, AppError>`: `create_project(rootPath, name)`, `open_projec
 
 ### R. Key UI behaviors
 
-- Left sidebar (collapsible): Projects, Prompt History, Settings. Project open → sheet tabs across canvas top; switching swaps React Flow data, sheets stay in memory.
+- **Left icon rail** (always visible, vector icons + tooltips): Work (pencil), Projects (file), Prompt History (book), Settings (gear). Work shows the canvas; the other three **replace the work area** with full-area panels (not sidebar-embedded).
+- **Top toolbar** (below the sheet tabs, Work view only, Office-like tool model):
+  - Tool select: **Select** (default; move/connect/pan) | **Node** | **Arrow**.
+  - Node tool options: node type dropdown (logic/note/todo/media/group), shape dropdown (rect/diamond/circle/rounded), fill color picker. Double-click on the pane places a node with those defaults.
+  - Arrow tool options: edge type dropdown (depends-on/blocks/references/implements), path dropdown (straight/curved/step). Click node → node to draw an edge with those defaults; click pane or Escape cancels a pending source. Handle-drag connections also use the arrow defaults.
+  - Disabled placeholder slots for Freehand and Shapes (deferred per §8) so the tool model is stable.
+- **Canvas controls** (+ / − / fit-view) are positioned top-right.
+- Sheet tabs: one per sheet; switching swaps React Flow data; sheets stay in memory. Double-click pane zoom is disabled (double-click is node placement).
 - Selection: rubber-band + click/ctrl-click. Selecting an edge highlights only — never auto-selects nodes. No parent auto-targeting, ever.
 - Prompt flow: select nodes → toolbar button / `Ctrl+Enter` → **review dialog** (three groups: Implement / Context only / Exclude, per-node override dropdown + comment field) → Generate → prompt view → Copy. On generate: targets → `prompted`, history file written.
 - History panel: entries with comment/date/node count; click → open sheet, center, highlight; missing → "N of M nodes missing" banner, prompt still viewable; "Mark targets done" chip per entry.

@@ -5,6 +5,7 @@ export type NodeStatus = 'draft' | 'ready' | 'prompted' | 'done' | 'rework';
 export type CalciteNodeType = 'logic' | 'note' | 'todo' | 'media' | 'group';
 export type NodeShape = 'rect' | 'diamond' | 'circle' | 'rounded';
 export type EdgeType = 'depends-on' | 'blocks' | 'references' | 'implements';
+export type EdgePath = 'straight' | 'curved' | 'step';
 export type EdgeStyle = 'solid' | 'dashed';
 export type AttachmentKind = 'image' | 'gif' | 'url' | 'textfile' | 'otherfile';
 export type AttachmentState = 'linked-path' | 'linked-url' | 'asset' | 'broken';
@@ -34,6 +35,7 @@ export interface CalciteNode {
   id: string;
   type: CalciteNodeType;
   shape: NodeShape;
+  color: string | null;
   title: string;
   content: string;
   status: NodeStatus;
@@ -55,8 +57,11 @@ export interface CalciteEdge {
   source: string;
   target: string;
   edgeType: EdgeType;
+  path: EdgePath;
   label: string;
   style: EdgeStyle;
+  // React Flow requires edge data to be indexable (Record<string, unknown>).
+  [key: string]: unknown;
 }
 
 export interface Viewport {
@@ -115,12 +120,16 @@ export interface Config {
   presets: LlmPreset[];
 }
 
-export function newCalciteNode(position: { x: number; y: number }): CalciteNode {
+export function newCalciteNode(
+  position: { x: number; y: number },
+  defaults?: { type?: CalciteNodeType; shape?: NodeShape; color?: string | null },
+): CalciteNode {
   const now = new Date().toISOString();
   return {
     id: crypto.randomUUID(),
-    type: 'logic',
-    shape: 'rect',
+    type: defaults?.type ?? 'logic',
+    shape: defaults?.shape ?? 'rect',
+    color: defaults?.color ?? null,
     title: 'Untitled',
     content: '',
     status: 'draft',
@@ -136,12 +145,17 @@ export function newCalciteNode(position: { x: number; y: number }): CalciteNode 
   };
 }
 
-export function newCalciteEdge(source: string, target: string): CalciteEdge {
+export function newCalciteEdge(
+  source: string,
+  target: string,
+  defaults?: { edgeType?: EdgeType; path?: EdgePath },
+): CalciteEdge {
   return {
     id: crypto.randomUUID(),
     source,
     target,
-    edgeType: 'depends-on',
+    edgeType: defaults?.edgeType ?? 'depends-on',
+    path: defaults?.path ?? 'curved',
     label: '',
     style: 'solid',
   };

@@ -1,6 +1,10 @@
 import { create } from 'zustand';
 import type {
+  CalciteNodeType,
   Config,
+  EdgePath,
+  EdgeType,
+  NodeShape,
   ProjectMeta,
   SheetFile,
   Theme,
@@ -13,6 +17,20 @@ import { api } from '../io/api';
 
 const SAVE_DEBOUNCE_MS = 400;
 
+export type View = 'work' | 'projects' | 'history' | 'settings';
+export type Tool = 'select' | 'node' | 'arrow';
+
+export interface NodeToolDefaults {
+  type: CalciteNodeType;
+  shape: NodeShape;
+  color: string | null;
+}
+
+export interface ArrowToolDefaults {
+  edgeType: EdgeType;
+  path: EdgePath;
+}
+
 interface CalciteState {
   ready: boolean;
   config: Config;
@@ -20,6 +38,16 @@ interface CalciteState {
   activeSheetId: string | null;
   sheets: Record<string, SheetFile>;
   error: string | null;
+
+  view: View;
+  tool: Tool;
+  nodeTool: NodeToolDefaults;
+  arrowTool: ArrowToolDefaults;
+
+  setView: (view: View) => void;
+  setTool: (tool: Tool) => void;
+  setNodeTool: (patch: Partial<NodeToolDefaults>) => void;
+  setArrowTool: (patch: Partial<ArrowToolDefaults>) => void;
 
   init: () => Promise<void>;
   setError: (msg: string | null) => void;
@@ -71,6 +99,18 @@ export const useStore = create<CalciteState>((set, get) => ({
   activeSheetId: null,
   sheets: {},
   error: null,
+
+  view: 'work',
+  tool: 'select',
+  nodeTool: { type: 'logic', shape: 'rect', color: null },
+  arrowTool: { edgeType: 'depends-on', path: 'curved' },
+
+  setView: (view) => set({ view }),
+  setTool: (tool) => set({ tool }),
+  setNodeTool: (patch) =>
+    set((s) => ({ nodeTool: { ...s.nodeTool, ...patch } })),
+  setArrowTool: (patch) =>
+    set((s) => ({ arrowTool: { ...s.arrowTool, ...patch } })),
 
   init: async () => {
     try {

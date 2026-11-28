@@ -4,6 +4,10 @@ import { useStore } from './state/store';
 import { applyTheme, watchSystemTheme } from './theme';
 import { Sidebar } from './app/Sidebar';
 import { TabBar } from './app/TabBar';
+import { Toolbar } from './app/Toolbar';
+import { ProjectsView } from './app/ProjectsView';
+import { HistoryView } from './app/HistoryView';
+import { SettingsView } from './app/SettingsView';
 import { CanvasView } from './canvas/CanvasView';
 
 export default function App() {
@@ -12,6 +16,7 @@ export default function App() {
   const setError = useStore((s) => s.setError);
   const config = useStore((s) => s.config);
   const current = useStore((s) => s.current);
+  const view = useStore((s) => s.view);
   const init = useStore((s) => s.init);
 
   useEffect(() => {
@@ -29,23 +34,25 @@ export default function App() {
         <>
           <Sidebar />
           <main className="calcite-main">
-            {current ? (
-              <>
-                <TabBar />
-                <CanvasView />
-              </>
-            ) : (
-              <div className="calcite-welcome">
-                <h1>Calcite</h1>
-                <p>
-                  Open a project from the sidebar, or create a new one to start
-                  placing nodes.
-                </p>
-                <p className="calcite-hint">
-                  Double-click the canvas to add a node. Drag between node
-                  handles to connect them.
-                </p>
-              </div>
+            {view === 'projects' && <ProjectsView />}
+            {view === 'history' && <HistoryView />}
+            {view === 'settings' && <SettingsView />}
+            {view === 'work' && (
+              current ? (
+                <>
+                  <TabBar />
+                  <Toolbar />
+                  <CanvasView />
+                </>
+              ) : (
+                <div className="calcite-welcome">
+                  <h1>Calcite</h1>
+                  <p>
+                    Open a project from Projects, or create a new one to start
+                    placing nodes.
+                  </p>
+                </div>
+              )
             )}
           </main>
           {error && (
