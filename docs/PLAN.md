@@ -206,8 +206,8 @@ Acceptance: preset survives restart, key retrievable only via keychain, template
 Commit: `feat: settings, llm presets, keyring secret storage`.
 
 ### Step 7 — Packaging and CI (M7)
-Prompt: Tauri bundle config: AppImage + `.deb` (Linux), NSIS + portable exe (Windows). GitHub Actions matrix (`ubuntu-latest`, `windows-latest`) building both targets on push to main, artifacts uploaded. Fix any WebKitGTK vs WebView2 divergences found (record each in PLAN.md §10).
-Acceptance: green CI run produces Linux and Windows artifacts; both install and launch.
+Prompt: Tauri bundle config: AppImage + `.deb` (Linux), NSIS + portable exe (Windows). **Arch Linux is a first-class distribution target**: provide a PKGBUILD for the AUR (`calcite-bin` built from the AppImage, plus a git PKGBUILD); the AppImage itself is the distro-agnostic Linux artifact. GitHub Actions matrix (`ubuntu-latest`, `windows-latest`) building both targets on push to main, artifacts uploaded; optional `arch:latest` container job producing a pacman package (non-blocking). Fix any WebKitGTK vs WebView2 divergences found (record each in PLAN.md §10).
+Acceptance: green CI run produces Linux (AppImage + .deb), Windows (NSIS + portable), and a working PKGBUILD; all install and launch on their targets.
 Commit: `build: packaging and CI matrix` (+ fixes as `fix:`).
 
 ### Step 8 — Hardening (M8)
