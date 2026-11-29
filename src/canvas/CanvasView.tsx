@@ -424,8 +424,12 @@ function CanvasInner() {
       const d = Math.hypot(dx, dy);
       if (d === 0) return false;
       const theta = Math.atan2(dy, dx);
-      const bx = rx + rx * Math.cos(theta);
-      const by = ry + ry * Math.sin(theta);
+      const c = Math.cos(theta), s = Math.sin(theta);
+      // Ray–ellipse intersection along the pointer's geometric angle (the
+      // parameter-angle point would be rotated away on squashed ellipses).
+      const t = 1 / Math.sqrt((c / rx) ** 2 + (s / ry) ** 2);
+      const bx = rx + c * t;
+      const by = ry + s * t;
       return Math.hypot(lx - bx, ly - by) <= M;
     }
     if (shape === 'diamond') {
@@ -610,9 +614,9 @@ function CanvasInner() {
       const g = gestureRef.current;
 
       // Node resizing (select mode): the outline band determines the handle.
-      // E/W/S/N resize one side (W/N also move the node); diagonals resize
-      // two sides — for circle/diamond proportionally, anchored at the
-      // opposite point so the shape never deforms.
+      // E/W/S/N resize one side; diagonals resize two sides — all anchored at
+      // the opposite edge/corner (W/N also move the node). Shapes deform with
+      // the drag: a circle becomes an ellipse, the diamond stretches.
       if (g.resized) {
         const rz = g.resized;
         const vp = getViewport();
@@ -623,36 +627,10 @@ function CanvasInner() {
         let x = rz.px0;
         let y = rz.py0;
         const H = rz.handle;
-
-        if (
-          H.length === 2 &&
-          (rz.shape === 'circle' || rz.shape === 'diamond')
-        ) {
-          // Uniform scale from the pointer's normalized radial distance to
-          // the shape's diagonal anchor.
-          const nodeEl = document.querySelector<HTMLElement>(
-            `.react-flow__node[data-id="${rz.id}"]`,
-          );
-          const r = nodeEl?.getBoundingClientRect();
-          const k = rz.shape === 'circle' ? 0.8536 : 0.75;
-          const lx = r ? e.clientX - r.left : e.clientX - rz.x0;
-          const ly = r ? e.clientY - r.top : e.clientY - rz.y0;
-          const s = Math.max(
-            0.2,
-            Math.sqrt((lx / (k * rz.w0)) ** 2 + (ly / (k * rz.h0)) ** 2),
-          );
-          w = rz.w0 * s;
-          h = rz.h0 * s;
-          // Anchor the corner opposite the dragged direction.
-          if (H === 'nw') { x = rz.px0 + rz.w0 - w; y = rz.py0 + rz.h0 - h; }
-          else if (H === 'ne') { y = rz.py0 + rz.h0 - h; }
-          else if (H === 'sw') { x = rz.px0 + rz.w0 - w; }
-        } else {
-          if (H.includes('e')) w = rz.w0 + dx;
-          if (H.includes('w')) { w = rz.w0 - dx; x = rz.px0 + dx; }
-          if (H.includes('s')) h = rz.h0 + dy;
-          if (H.includes('n')) { h = rz.h0 - dy; y = rz.py0 + dy; }
-        }
+        if (H.includes('e')) w = rz.w0 + dx;
+        if (H.includes('w')) { w = rz.w0 - dx; x = rz.px0 + dx; }
+        if (H.includes('s')) h = rz.h0 + dy;
+        if (H.includes('n')) { h = rz.h0 - dy; y = rz.py0 + dy; }
 
         w = Math.max(MIN_NODE_W, Math.round(w));
         h = Math.max(MIN_NODE_H, Math.round(h));

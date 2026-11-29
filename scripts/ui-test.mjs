@@ -468,12 +468,49 @@ check(
   posAfter.h === posBefore.h - 30 && posAfter.y === posBefore.y + 30,
   `y ${posBefore.y}->${posAfter.y}, h ${posBefore.h}->${posAfter.h}`,
 );
-// Resize cursor appears when hovering near the edge.
+// Circle: dragging the outline's diagonal point STRAIGHT horizontally
+// stretches the shape (width follows the drag, height unchanged).
+await page.mouse.move(nbN.x + nbN.width / 2, nbN.y + nbN.height / 2);
+await page.waitForTimeout(80);
+await page.locator('.calcite-node-gear').click();
+await page.waitForTimeout(150);
+await page.locator('[data-testid="settings-popover"] select').nth(1).selectOption('circle');
+await page.waitForTimeout(150);
+await page.keyboard.press('Escape');
+await page.waitForTimeout(100);
+const cb = await node1.boundingBox();
+const beforeC = await page.evaluate(() => {
+  const st = window.__calciteStore.getState();
+  const n = st.sheets[st.activeSheetId].nodes[0];
+  return { w: n.size.w, h: n.size.h };
+});
+const ax = cb.x + cb.width * 0.8536;
+const ay = cb.y + cb.height * 0.8536;
+await page.mouse.move(ax, ay);
+await page.waitForTimeout(80);
+await page.mouse.down();
+await page.mouse.move(ax + 40, ay, { steps: 5 });
+await page.mouse.up();
+await page.waitForTimeout(250);
+const afterC = await page.evaluate(() => {
+  const st = window.__calciteStore.getState();
+  const n = st.sheets[st.activeSheetId].nodes[0];
+  return { w: n.size.w, h: n.size.h };
+});
+check(
+  'circle diagonal point stretches horizontally without jumping',
+  afterC.w === beforeC.w + 40 && afterC.h === beforeC.h,
+  `${beforeC.w}x${beforeC.h} -> ${afterC.w}x${afterC.h}`,
+);
+// Resize cursor appears when hovering the circle's right vertex.
+const nbC = await node1.boundingBox();
+await page.mouse.move(nbC.x + nbC.width - 1, nbC.y + nbC.height / 2);
+await page.waitForTimeout(100);
 const edgeCursor = await page.evaluate(() => {
   const el = document.querySelector('.react-flow__node');
   return el.style.cursor;
 });
-check('resize cursor set near the node edge', ['ew-resize', 'ns-resize', 'nwse-resize'].includes(edgeCursor), `cursor=${edgeCursor || 'none'}`);
+check('resize cursor set near the node edge', ['ew-resize', 'ns-resize', 'nwse-resize', 'nesw-resize'].includes(edgeCursor), `cursor=${edgeCursor || 'none'}`);
 
 // Undo reverts the done-mark; redo restores it.
 await page.keyboard.press('Control+z');

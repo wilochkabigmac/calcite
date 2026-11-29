@@ -172,6 +172,7 @@ export const CalciteNodeView = memo(function CalciteNodeView({
           {/* Rotated-square outline drawn as SVG: clip-path clipped away the
               border, the handles, and half of every connector endpoint. */}
           <polygon
+            vectorEffect="non-scaling-stroke"
             points={`${node.size.w / 2},1 ${node.size.w - 1},${node.size.h / 2} ${node.size.w / 2},${node.size.h - 1} 1,${node.size.h / 2}`}
           />
         </svg>
