@@ -444,6 +444,30 @@ check(
   sizeAfter.w > sizeBefore.w && sizeAfter.h > sizeBefore.h,
   `${sizeBefore.w}x${sizeBefore.h} -> ${sizeAfter.w}x${sizeAfter.h}`,
 );
+// Resize from the TOP edge (N sector of the outline octagon): height shrinks
+// and the node's position moves down — the bottom stays anchored.
+const posBefore = await page.evaluate(() => {
+  const st = window.__calciteStore.getState();
+  const n = st.sheets[st.activeSheetId].nodes[0];
+  return { x: n.position.x, y: n.position.y, w: n.size.w, h: n.size.h };
+});
+const nbN = await node1.boundingBox();
+await page.mouse.move(nbN.x + nbN.width / 2, nbN.y + 2);
+await page.waitForTimeout(80);
+await page.mouse.down();
+await page.mouse.move(nbN.x + nbN.width / 2, nbN.y + 32, { steps: 5 });
+await page.mouse.up();
+await page.waitForTimeout(250);
+const posAfter = await page.evaluate(() => {
+  const st = window.__calciteStore.getState();
+  const n = st.sheets[st.activeSheetId].nodes[0];
+  return { x: n.position.x, y: n.position.y, w: n.size.w, h: n.size.h };
+});
+check(
+  'top-edge resize keeps the bottom anchored',
+  posAfter.h === posBefore.h - 30 && posAfter.y === posBefore.y + 30,
+  `y ${posBefore.y}->${posAfter.y}, h ${posBefore.h}->${posAfter.h}`,
+);
 // Resize cursor appears when hovering near the edge.
 const edgeCursor = await page.evaluate(() => {
   const el = document.querySelector('.react-flow__node');

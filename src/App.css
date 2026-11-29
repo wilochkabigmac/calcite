@@ -937,37 +937,6 @@ button.danger {
   height: 6px;
 }
 
-/* Resize grip dots (visual hint on the selected node; the actual hit zones
-   are geometric in CanvasView). Anchored to the shape boundary: E/S at the
-   edge midpoints, SE at the shape's diagonal point per shape. */
-.calcite-grip {
-  position: absolute;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--accent);
-  border: 1.5px solid var(--panel);
-  box-shadow: 0 0 3px rgb(0 0 0 / 0.3);
-  pointer-events: none;
-  z-index: 2;
-}
-
-.calcite-grip.e {
-  right: -5px;
-  top: calc(50% - 5px);
-  cursor: ew-resize;
-}
-
-.calcite-grip.s {
-  bottom: -5px;
-  left: calc(50% - 5px);
-  cursor: ns-resize;
-}
-
-.calcite-grip.se {
-  cursor: nwse-resize;
-}
-
 .calcite-node-media-placeholder,
 .calcite-node-group-hint {
   margin-top: 6px;

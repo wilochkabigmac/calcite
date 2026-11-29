@@ -26,9 +26,6 @@ export const CalciteNodeView = memo(function CalciteNodeView({
   const updateNode = useStore((s) => s.updateNode);
   const editingNode = useStore((s) => s.editingNode);
   const stopEditing = useStore((s) => s.stopEditing);
-  const selected = useStore((s) => s.selectedNodeIds.has(node.id));
-  const tool = useStore((s) => s.tool);
-  const gripsVisible = selected && tool === 'select';
 
   // Todo paragraphs: each non-empty content line carries a checkbox; its
   // checked state lives in node.todoDone (indices).
@@ -281,19 +278,6 @@ export const CalciteNodeView = memo(function CalciteNodeView({
       )}
       <div className="calcite-node-type">{node.type}</div>
       </div>
-      {gripsVisible && (
-        <>
-          <span className="calcite-grip e" />
-          <span className="calcite-grip s" />
-          <span
-            className="calcite-grip se"
-            style={{
-              right: node.shape === 'circle' ? '14.7%' : node.shape === 'diamond' ? '25%' : '-4px',
-              bottom: node.shape === 'circle' ? '14.7%' : node.shape === 'diamond' ? '25%' : '-4px',
-            }}
-          />
-        </>
-      )}
       <Handle type="source" position={Position.Bottom} />
     </div>
   );
