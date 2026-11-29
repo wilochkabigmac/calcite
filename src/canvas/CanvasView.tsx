@@ -28,9 +28,12 @@ import {
   CalciteNodeView,
   type CalciteRFNode,
 } from './CalciteNodeView';
+import { NodeSettings, GearIcon } from './NodeSettings';
 
 const nodeTypes = { calcite: CalciteNodeView };
 const MIN_PREVIEW = 30;
+const MIN_NODE_W = 60;
+const MIN_NODE_H = 40;
 
 function toRFNode(n: CalciteNode): CalciteRFNode {
   return { id: n.id, type: 'calcite', position: n.position, data: n };
@@ -119,7 +122,8 @@ function CanvasInner() {
   const selectedEdgeId = useStore((s) => s.selectedEdgeId);
   const setSelectedNodes = useStore((s) => s.setSelectedNodes);
   const setSelectedEdge = useStore((s) => s.setSelectedEdge);
-  const focusInspector = useStore((s) => s.focusInspector);
+  const startEditing = useStore((s) => s.startEditing);
+  const stopEditing = useStore((s) => s.stopEditing);
   const setStatus = useStore((s) => s.setStatus);
   const markDone = useStore((s) => s.markDone);
   const duplicateNodes = useStore((s) => s.duplicateNodes);
@@ -127,9 +131,16 @@ function CanvasInner() {
   const undo = useStore((s) => s.undo);
   const redo = useStore((s) => s.redo);
 
-  const { screenToFlowPosition, setViewport, getViewport } = useReactFlow();
+  const { screenToFlowPosition, setViewport, getViewport, getNodes } = useReactFlow();
 
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
+
+  // Hover-driven per-node gear → settings popover (PLAN.md §R Editing).
+  // The gear is always mounted but hidden; its position is driven directly
+  // from mousemove to avoid re-rendering the canvas on every move.
+  const gearRef = useRef<HTMLButtonElement>(null);
+  const hoverNodeRef = useRef<string | null>(null);
+  const [settingsFor, setSettingsFor] = useState<{ id: string; x: number; y: number } | null>(null);
 
   // Selection lives in the store (the inspector + shortcuts need it).
   // RF v13 applies selection through node objects; we mirror it here and
@@ -150,12 +161,19 @@ function CanvasInner() {
   // Gesture state: refs mirror the preview states so window-level handlers
   // always read fresh values without re-binding on every mousemove.
   const previewRef = useRef<CalciteNode | null>(null);
+  const lastPressRef = useRef<{ x: number; y: number; t: number; onNode: boolean } | null>(null);
   const gestureRef = useRef<{
     creating: { x0: number; y0: number } | null;
     arrowFrom: { id: string; x: number; y: number } | null;
     marquee: { x1: number; y1: number } | null;
+    resized: {
+      id: string;
+      handle: 'e' | 's' | 'se';
+      x0: number; y0: number; // screen px at press
+      w0: number; h0: number; // node size at press (flow px)
+    } | null;
     dragged: boolean;
-  }>({ creating: null, arrowFrom: null, marquee: null, dragged: false });
+  }>({ creating: null, arrowFrom: null, marquee: null, resized: null, dragged: false });
 
   // App-owned marquee selection rect (screen coords, relative to the canvas
   // wrapper). PLAN.md: a node is selected iff its rect intersects the marquee.
@@ -173,22 +191,31 @@ function CanvasInner() {
         gestureRef.current.creating = null;
         gestureRef.current.arrowFrom = null;
         gestureRef.current.marquee = null;
+        gestureRef.current.resized = null;
         setPreview(null);
         setArrowPreview(null);
         setMarquee(null);
         setContextMenu(null);
+        setSettingsFor(null);
+        stopEditing();
         setSelectedNodes(new Set());
         setSelectedEdge(null);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [setPreview, setSelectedNodes, setSelectedEdge]);
+  }, [setPreview, setSelectedNodes, setSelectedEdge, stopEditing]);
 
   const rfNodes = useMemo<CalciteRFNode[]>(() => {
     if (!sheet) return [];
     const cache = rfCacheRef.current;
     const nextCache = new Map<string, CalciteRFNode>();
+    // RF's internal nodes carry the last measured size. Re-created user
+    // objects must carry it forward: without `measured` + width/height, RF
+    // hides the node (visibility: hidden) until re-measured, and clicks
+    // during that window fall through to the pane (the "vanishing node"
+    // class of bugs in webviews).
+    const internals = new Map(getNodes().map((n) => [n.id, n]));
     const base = sheet.nodes.map((n) => {
       const sel = selectedIds.has(n.id);
       const prev = cache.get(n.id);
@@ -196,7 +223,14 @@ function CanvasInner() {
         nextCache.set(n.id, prev);
         return prev;
       }
-      const rf: CalciteRFNode = { ...toRFNode(n), selected: sel };
+      const measured = prev?.measured ?? internals.get(n.id)?.measured;
+      const rf: CalciteRFNode = {
+        ...toRFNode(n),
+        selected: sel,
+        ...(measured
+          ? { measured, width: measured.width, height: measured.height }
+          : {}),
+      };
       nextCache.set(n.id, rf);
       return rf;
     });
@@ -215,7 +249,7 @@ function CanvasInner() {
       });
     }
     return base;
-  }, [sheet, previewNode, selectedIds]);
+  }, [sheet, previewNode, selectedIds, getNodes]);
 
   const rfEdges = useMemo<RFEdge[]>(
     () => (sheet ? sheet.edges.map((e) => ({ ...toRFEdge(e), selected: e.id === selectedEdgeId })) : []),
@@ -329,18 +363,41 @@ function CanvasInner() {
     [activeSheetId, updateSheet],
   );
 
-  // React Flow v13 renders the pane as the topmost layer and routes events
-  // itself; node wrappers never receive pointer events. Find the node under a
-  // screen point geometrically instead of trusting event targets.
-  function nodeAtPoint(clientX: number, clientY: number): string | null {
+  // React Flow renders the pane over the canvas and routes events itself;
+  // find nodes under a screen point geometrically instead of trusting event
+  // targets. (Node CONTENT does receive pointer events — inputs in nodes
+  // work — but pane-level gestures still need geometric hit-testing.)
+  function nodeRectAt(clientX: number, clientY: number): { id: string; rect: DOMRect; el: HTMLElement } | null {
     for (const el of document.querySelectorAll<HTMLElement>('.react-flow__node')) {
       const r = el.getBoundingClientRect();
       if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) {
-        return el.getAttribute('data-id');
+        return { id: el.getAttribute('data-id')!, rect: r, el };
       }
     }
     return null;
   }
+
+  function nodeAtPoint(clientX: number, clientY: number): string | null {
+    return nodeRectAt(clientX, clientY)?.id ?? null;
+  }
+
+  // Which resize grip (if any) is the point near? Right edge → 'e', bottom
+  // edge → 's', bottom-right corner → 'se'. GRIP is in screen px.
+  const RESIZE_GRIP = 7;
+  function gripHandleAt(clientX: number, clientY: number, rect: DOMRect): 'e' | 's' | 'se' | null {
+    const nearE = clientX >= rect.right - RESIZE_GRIP;
+    const nearS = clientY >= rect.bottom - RESIZE_GRIP;
+    if (nearE && nearS) return 'se';
+    if (nearE) return 'e';
+    if (nearS) return 's';
+    return null;
+  }
+
+  const RESIZE_CURSORS: Record<'e' | 's' | 'se', string> = {
+    e: 'ew-resize',
+    s: 'ns-resize',
+    se: 'nwse-resize',
+  };
 
   // Mouse mode orchestration per PLAN.md. Native CAPTURE-phase listener on
   // the canvas wrapper, so RF's own pane routing never swallows our gestures.
@@ -351,12 +408,70 @@ function CanvasInner() {
     if (!el) return;
     if (tool !== 'node' && tool !== 'arrow' && tool !== 'select') return;
 
+    // Element whose inline resize cursor we set last (cleared on leave).
+    let lastCursorEl: HTMLElement | null = null;
+
     const onMouseDown = (e: MouseEvent) => {
       if (e.button !== 0) return;
-      if ((e.target as Element).closest('.calcite-canvas-controls')) return;
-      if ((e.target as Element).closest('.calcite-context-menu')) return;
+      const target = e.target as Element;
+      if (target.closest('.calcite-canvas-controls')) return;
+      if (target.closest('.calcite-context-menu')) return;
+      if (target.closest('.calcite-node-gear')) return;
+      if (target.closest('.calcite-settings-popover')) return;
 
       if (tool === 'select') {
+        // Double-click detection (geometric, immune to RF's brief
+        // visibility:hidden re-measure window that swallows the DOM
+        // dblclick's second press): two presses within 400ms and 4px.
+        const now = performance.now();
+        const last = lastPressRef.current;
+        lastPressRef.current = { x: e.clientX, y: e.clientY, t: now, onNode: false };
+        const hit0 = nodeRectAt(e.clientX, e.clientY);
+        if (hit0) lastPressRef.current.onNode = true;
+        if (
+          hit0 &&
+          last &&
+          last.onNode &&
+          now - last.t < 400 &&
+          Math.abs(e.clientX - last.x) < 4 &&
+          Math.abs(e.clientY - last.y) < 4
+        ) {
+          lastPressRef.current = null;
+          e.preventDefault();
+          e.stopPropagation();
+          setSelectedNodes(new Set([hit0.id]));
+          const onContent = !!(e.target as Element).closest('.calcite-node-content');
+          startEditing(hit0.id, onContent ? 'content' : 'title');
+          return;
+        }
+
+        // Resize grips win over node drag and marquee.
+        const hit = nodeRectAt(e.clientX, e.clientY);
+        if (hit) {
+          const handle = gripHandleAt(e.clientX, e.clientY, hit.rect);
+          if (handle) {
+            e.preventDefault();
+            e.stopPropagation();
+            const node = useStore.getState().sheets[useStore.getState().activeSheetId!]?.nodes.find((n) => n.id === hit.id);
+            if (!node) return;
+            gestureRef.current = {
+              creating: null,
+              arrowFrom: null,
+              marquee: null,
+              resized: {
+                id: hit.id,
+                handle,
+                x0: e.clientX,
+                y0: e.clientY,
+                w0: node.size.w,
+                h0: node.size.h,
+              },
+              dragged: false,
+            };
+            setSelectedNodes(new Set([hit.id]));
+            return;
+          }
+        }
         // Pressing on a node lets RF handle click-select/drag; empty canvas
         // starts the app-owned marquee.
         if (nodeAtPoint(e.clientX, e.clientY)) return;
@@ -367,6 +482,7 @@ function CanvasInner() {
           creating: null,
           arrowFrom: null,
           marquee: { x1: e.clientX - r.left, y1: e.clientY - r.top },
+          resized: null,
           dragged: false,
         };
         setMarquee({ left: e.clientX - r.left, top: e.clientY - r.top, w: 0, h: 0 });
@@ -384,6 +500,7 @@ function CanvasInner() {
           creating: { x0: start.x, y0: start.y },
           arrowFrom: null,
           marquee: null,
+          resized: null,
           dragged: false,
         };
         const node = newCalciteNode({ x: start.x, y: start.y }, nodeTool);
@@ -404,12 +521,81 @@ function CanvasInner() {
       const from = r
         ? screenToFlowPosition({ x: r.left + r.width / 2, y: r.top + r.height / 2 })
         : screenToFlowPosition({ x: e.clientX, y: e.clientY });
-      gestureRef.current = { creating: null, arrowFrom: { id: sourceId, x: from.x, y: from.y }, marquee: null, dragged: false };
+      gestureRef.current = { creating: null, arrowFrom: { id: sourceId, x: from.x, y: from.y }, marquee: null, resized: null, dragged: false };
       setArrowPreview({ sourceId, from, to: from });
     };
 
     const onMove = (e: MouseEvent) => {
       const g = gestureRef.current;
+
+      // Node resizing (select mode): right/bottom edges drag the size.
+      if (g.resized) {
+        const rz = g.resized;
+        const vp = getViewport();
+        const dx = (e.clientX - rz.x0) / vp.zoom;
+        const dy = (e.clientY - rz.y0) / vp.zoom;
+        const w = Math.max(MIN_NODE_W, Math.round(rz.w0 + (rz.handle.includes('e') ? dx : 0)));
+        const h = Math.max(MIN_NODE_H, Math.round(rz.h0 + (rz.handle.includes('s') ? dy : 0)));
+        const sid = useStore.getState().activeSheetId;
+        if (sid) {
+          updateSheet(sid, (draft: SheetFile) => ({
+            ...draft,
+            nodes: draft.nodes.map((n) =>
+              n.id === rz.id ? withUpdated({ ...n, size: { w, h } }) : n,
+            ),
+          }));
+        }
+        g.dragged = true;
+        return;
+      }
+
+      // Hover feedback (select mode, no active gesture): resize cursors near
+      // node edges + the settings gear beside the hovered node.
+      if (tool === 'select' && !g.creating && !g.arrowFrom && !g.marquee) {
+        const hit = nodeRectAt(e.clientX, e.clientY);
+        // The gear sits just outside the node — keep it (and the hover state)
+        // alive while the pointer is over the gear itself.
+        let hoverId = hit?.id ?? null;
+        if (!hoverId && hoverNodeRef.current && gearRef.current) {
+          const gr = gearRef.current.getBoundingClientRect();
+          if (
+            e.clientX >= gr.left && e.clientX <= gr.right &&
+            e.clientY >= gr.top && e.clientY <= gr.bottom
+          ) {
+            hoverId = hoverNodeRef.current;
+          }
+        }
+        if (hoverId) {
+          const nodeEl = document.querySelector<HTMLElement>(
+            `.react-flow__node[data-id="${hoverId}"]`,
+          );
+          if (nodeEl) {
+            if (hit) {
+              const handle = gripHandleAt(e.clientX, e.clientY, hit.rect);
+              if (lastCursorEl !== nodeEl) {
+                if (lastCursorEl) lastCursorEl.style.cursor = '';
+                lastCursorEl = nodeEl;
+              }
+              nodeEl.style.cursor = handle ? RESIZE_CURSORS[handle] : '';
+            }
+            hoverNodeRef.current = hoverId;
+            if (gearRef.current) {
+              const r = nodeEl.getBoundingClientRect();
+              gearRef.current.style.display = '';
+              gearRef.current.style.left = `${r.right + 6}px`;
+              gearRef.current.style.top = `${r.top + r.height / 2 - 13}px`;
+            }
+          }
+        } else {
+          if (lastCursorEl) {
+            lastCursorEl.style.cursor = '';
+            lastCursorEl = null;
+          }
+          hoverNodeRef.current = null;
+          if (gearRef.current) gearRef.current.style.display = 'none';
+        }
+      }
+
       if (g.creating) {
         const cur = screenToFlowPosition({ x: e.clientX, y: e.clientY });
         const p = previewRef.current;
@@ -443,14 +629,21 @@ function CanvasInner() {
           g.dragged = true;
         }
         // Live selection: a node is selected iff its rect intersects.
+        // NOTE: marquee coords are canvas-relative; node rects are viewport
+        // coords — bring them into the same space before intersecting.
         const mL = Math.min(g.marquee.x1, x2);
         const mT = Math.min(g.marquee.y1, y2);
         const mR = Math.max(g.marquee.x1, x2);
         const mB = Math.max(g.marquee.y1, y2);
+        const cr = el.getBoundingClientRect();
         const ids = new Set<string>();
         for (const nodeEl of el.querySelectorAll<HTMLElement>('.react-flow__node')) {
           const nr = nodeEl.getBoundingClientRect();
-          if (nr.left < mR && nr.right > mL && nr.top < mB && nr.bottom > mT) {
+          const nl = nr.left - cr.left;
+          const nt = nr.top - cr.top;
+          const nR = nr.right - cr.left;
+          const nB = nr.bottom - cr.top;
+          if (nl < mR && nR > mL && nt < mB && nB > mT) {
             const id = nodeEl.getAttribute('data-id');
             if (id) ids.add(id);
           }
@@ -462,8 +655,15 @@ function CanvasInner() {
     const onUp = (e: MouseEvent) => {
       const g = gestureRef.current;
 
+      // Node resizing: size was already committed live; nothing else to do.
+      if (g.resized) {
+        g.resized = null;
+        return;
+      }
+
       // Node creation: release commits the previewed size; a bare click
-      // (no drag) creates the default size.
+      // (no drag) creates the default size. Per the Editing rule, creation
+      // immediately opens the inline title editor.
       if (g.creating) {
         const start = g.creating;
         const p = previewRef.current;
@@ -476,6 +676,8 @@ function CanvasInner() {
             ...draft,
             nodes: [...draft.nodes, node],
           }));
+          setSelectedNodes(new Set([node.id]));
+          startEditing(node.id, 'title');
         }
         setPreview(null);
         return;
@@ -525,23 +727,11 @@ function CanvasInner() {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
     };
-  }, [tool, nodeTool, activeSheetId, updateSheet, addEdgeWith, screenToFlowPosition, setPreview]);
+  }, [tool, nodeTool, activeSheetId, updateSheet, addEdgeWith, screenToFlowPosition, setPreview, getViewport, setSelectedNodes, startEditing]);
 
-  // Double-click on a node (Cursor mode) → select it + focus the inspector
-  // (PLAN.md Editing rule; inline on-node editing postponed).
-  useEffect(() => {
-    const el = wrapperRef.current;
-    if (!el) return;
-    const onDblClick = (e: MouseEvent) => {
-      if (tool !== 'select') return;
-      const id = nodeAtPoint(e.clientX, e.clientY);
-      if (!id) return;
-      setSelectedNodes(new Set([id]));
-      focusInspector('title');
-    };
-    el.addEventListener('dblclick', onDblClick, true);
-    return () => el.removeEventListener('dblclick', onDblClick, true);
-  }, [tool, setSelectedNodes, focusInspector]);
+  // (Double-click detection lives in the gesture mousedown handler above —
+  // the DOM dblclick event is unreliable here: RF's brief visibility:hidden
+  // re-measure window after selection makes the second press hit the pane.)
 
   // Context menu (PLAN.md Step 2): status set/reset, mark done, duplicate,
   // delete — applies to the selection.
@@ -562,15 +752,21 @@ function CanvasInner() {
     return () => el.removeEventListener('contextmenu', onContextMenu, true);
   }, [selectedNodeIds, setSelectedNodes]);
 
-  // Close context menu on outside mousedown.
+  // Close context menu / settings popover on outside mousedown. CAPTURE
+  // phase: RF's drag machinery stops mousedown propagation on nodes, so a
+  // bubble-phase listener would never see presses that start on a node.
   useEffect(() => {
-    if (!contextMenu) return;
+    if (!contextMenu && !settingsFor) return;
     const close = (e: MouseEvent) => {
-      if (!(e.target as Element).closest('.calcite-context-menu')) setContextMenu(null);
+      const t = e.target as Element;
+      if (!t.closest('.calcite-context-menu')) setContextMenu(null);
+      if (!t.closest('.calcite-settings-popover') && !t.closest('.calcite-node-gear')) {
+        setSettingsFor(null);
+      }
     };
-    window.addEventListener('mousedown', close);
-    return () => window.removeEventListener('mousedown', close);
-  }, [contextMenu]);
+    window.addEventListener('mousedown', close, true);
+    return () => window.removeEventListener('mousedown', close, true);
+  }, [contextMenu, settingsFor]);
 
   // Keyboard: Ctrl+D mark done, Ctrl+Z/Ctrl+Shift+Z undo/redo (PLAN.md Step 2).
   useEffect(() => {
@@ -728,6 +924,28 @@ function CanvasInner() {
           </button>
         </div>
       )}
+      <button
+        ref={gearRef}
+        className="calcite-node-gear"
+        style={{ display: 'none' }}
+        title="Node settings"
+        onClick={() => {
+          const id = hoverNodeRef.current;
+          if (!id) return;
+          const el = document.querySelector<HTMLElement>(`.react-flow__node[data-id="${id}"]`);
+          const r = el?.getBoundingClientRect();
+          const x = r ? Math.min(r.right + 26, window.innerWidth - 300) : 0;
+          const y = r ? Math.min(r.top, window.innerHeight - 470) : 0;
+          setSettingsFor({ id, x, y });
+        }}
+      >
+        <GearIcon />
+      </button>
+      {settingsFor &&
+        (() => {
+          const n = sheet.nodes.find((m) => m.id === settingsFor.id);
+          return n ? <NodeSettings node={n} at={settingsFor} onClose={() => setSettingsFor(null)} /> : null;
+        })()}
       <div className="calcite-canvas-controls">
         <button onClick={() => zoomBy(1.2)} title="Zoom in">+</button>
         <button onClick={() => zoomBy(1 / 1.2)} title="Zoom out">−</button>

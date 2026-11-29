@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { Handle, Position, type NodeProps, type Node } from '@xyflow/react';
 import { isStale, type CalciteNode } from '../types';
 import { useStore } from '../state/store';
@@ -13,8 +13,11 @@ const STATUS_COLORS: Record<string, string> = {
   rework: 'var(--status-rework)',
 };
 
-// Full node renderer (Step 2, PLAN.md §R): type-specific bodies, status chip,
-// derived-stale badge, priority badge. Editing happens in the inspector.
+// Full node renderer (PLAN.md §R Editing rule): inline editing happens
+// directly in the node card — double-click title/body turns it into an
+// input/textarea; creation auto-focuses the title. Editing events are
+// isolated from the canvas (nodrag + stopPropagation) so typing never
+// drags, pans, or deletes the node.
 export const CalciteNodeView = memo(function CalciteNodeView({
   data,
 }: NodeProps<CalciteRFNode>) {
@@ -22,6 +25,60 @@ export const CalciteNodeView = memo(function CalciteNodeView({
   const stale = isStale(node);
   const markDone = useStore((s) => s.markDone);
   const setStatus = useStore((s) => s.setStatus);
+  const updateNode = useStore((s) => s.updateNode);
+  const editingNode = useStore((s) => s.editingNode);
+  const stopEditing = useStore((s) => s.stopEditing);
+
+  const editing = editingNode?.id === node.id;
+  const editingTitle = editing && editingNode!.field === 'title';
+  const editingContent = editing && editingNode!.field === 'content';
+
+  // Draft buffer for the editing session. Changes stay LOCAL while typing —
+  // pushing every keystroke into the store recreates the RF node object,
+  // which unmounts the focused input mid-edit (blur with no relatedTarget).
+  // One commit happens when the session ends.
+  const [draft, setDraft] = useState<{ title: string; content: string } | null>(null);
+  const wasEditingRef = useRef(false);
+  useEffect(() => {
+    if (editing && !wasEditingRef.current) {
+      setDraft({ title: node.title, content: node.content });
+    }
+    if (!editing && wasEditingRef.current) setDraft(null);
+    wasEditingRef.current = editing;
+  }, [editing, node.title, node.content]);
+
+  // Finish the session: commit the draft once, then close.
+  const finishEditing = () => {
+    if (draft) updateNode(node.id, { title: draft.title, content: draft.content });
+    setDraft(null);
+    stopEditing();
+  };
+
+  const titleRef = useRef<HTMLInputElement>(null);
+  const contentRef = useRef<HTMLTextAreaElement>(null);
+
+  // Focus the session's initial field (creation starts on the title).
+  // RF mounts brand-new nodes with visibility:hidden until measured, and a
+  // focus() call on a hidden element is a SILENT NO-OP — so retry each frame
+  // until focus actually lands (or give up after ~1s).
+  useEffect(() => {
+    if (!editing) return;
+    const el = (editingTitle ? titleRef : contentRef).current;
+    if (!el) return;
+    let raf = 0;
+    const start = performance.now();
+    const tryFocus = () => {
+      el.focus();
+      if (document.activeElement === el) {
+        if (editingTitle) el.select();
+        else el.setSelectionRange(el.value.length, el.value.length);
+        return;
+      }
+      if (performance.now() - start < 1000) raf = requestAnimationFrame(tryFocus);
+    };
+    tryFocus();
+    return () => cancelAnimationFrame(raf);
+  }, [editing, editingTitle, editingContent]);
 
   const toggleTodo = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -30,11 +87,62 @@ export const CalciteNodeView = memo(function CalciteNodeView({
     else if (node.status !== 'rework') markDone([node.id]);
   };
 
+  // Title: Enter moves to the body; Escape commits and closes.
+  const onTitleKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const el = contentRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(el.value.length, el.value.length);
+      } else {
+        finishEditing();
+      }
+    } else if (e.key === 'Escape') {
+      finishEditing();
+    }
+  };
+
+  // Body: Enter finishes (single-line commit); Ctrl+Enter inserts a
+  // newline for multiline content; Escape commits and closes.
+  const onContentKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    e.stopPropagation();
+    if (e.key === 'Enter' && !e.ctrlKey && !e.shiftKey) {
+      e.preventDefault();
+      finishEditing();
+    } else if (e.key === 'Enter' && e.ctrlKey) {
+      e.preventDefault();
+      const el = e.currentTarget;
+      const pos = el.selectionStart ?? el.value.length;
+      const val = draft?.content ?? el.value;
+      const next = val.slice(0, pos) + '\n' + val.slice(el.selectionEnd ?? pos);
+      setDraft((d) => ({ title: d?.title ?? node.title, content: next }));
+      requestAnimationFrame(() => {
+        el.setSelectionRange(pos + 1, pos + 1);
+      });
+    } else if (e.key === 'Escape') {
+      finishEditing();
+    }
+  };
+
+  // Commit on blur, unless focus moved to the other field of this same
+  // editing session (Enter in title → body must not close the session).
+  const onBlurField = (e: React.FocusEvent) => {
+    const next = e.relatedTarget as Element | null;
+    if (next && (next === titleRef.current || next === contentRef.current)) return;
+    finishEditing();
+  };
+
+  // Isolate editing clicks/keys from the canvas and RF.
+  const swallow = (e: React.SyntheticEvent) => e.stopPropagation();
+
   return (
     <div
-      className={`calcite-node shape-${node.shape} type-${node.type}`}
+      className={`calcite-node shape-${node.shape} type-${node.type} ${editing ? 'editing' : ''}`}
       style={{
         width: node.size.w,
+        height: node.size.h,
         background: node.color ?? undefined,
       }}
     >
@@ -59,7 +167,26 @@ export const CalciteNodeView = memo(function CalciteNodeView({
             title="Toggle done"
           />
         )}
-        <span className="calcite-node-title">{node.title || 'Untitled'}</span>
+        {editing ? (
+          <input
+            ref={titleRef}
+            className="calcite-inline-title nodrag nowheel"
+            data-testid="node-title-input"
+            value={draft?.title ?? node.title}
+            onChange={(e) =>
+              setDraft((d) => ({ title: e.target.value, content: d?.content ?? node.content }))
+            }
+            onKeyDown={onTitleKey}
+            onBlur={onBlurField}
+            onMouseDown={swallow}
+            onClick={swallow}
+            placeholder="Title"
+          />
+        ) : (
+          <span className="calcite-node-title">
+            {node.title || 'Untitled'}
+          </span>
+        )}
         <span
           className="calcite-node-status"
           style={{ background: STATUS_COLORS[node.status] }}
@@ -76,11 +203,30 @@ export const CalciteNodeView = memo(function CalciteNodeView({
           </span>
         )}
       </div>
-      <div className="calcite-node-type">{node.type}</div>
-      {node.type !== 'group' && node.content && (
-        <div className="calcite-node-content">{node.content}</div>
+      {node.type !== 'group' && (editing || node.content) && (
+        editing ? (
+          <textarea
+            ref={contentRef}
+            className="calcite-inline-content nodrag nowheel"
+            data-testid="node-content-input"
+            value={draft?.content ?? node.content}
+            rows={Math.max(2, (draft?.content ?? node.content).split('\n').length)}
+            onChange={(e) =>
+              setDraft((d) => ({ title: d?.title ?? node.title, content: e.target.value }))
+            }
+            onKeyDown={onContentKey}
+            onBlur={onBlurField}
+            onMouseDown={swallow}
+            onClick={swallow}
+            placeholder="Content…"
+          />
+        ) : (
+          <div className="calcite-node-content">
+            {node.content}
+          </div>
+        )
       )}
-      {node.type === 'media' && !node.content && (
+      {node.type === 'media' && !node.content && !editingContent && (
         <div className="calcite-node-media-placeholder">
           media (attachments in Step 5)
         </div>
@@ -88,6 +234,7 @@ export const CalciteNodeView = memo(function CalciteNodeView({
       {node.type === 'group' && (
         <div className="calcite-node-group-hint">group</div>
       )}
+      <div className="calcite-node-type">{node.type}</div>
       <Handle type="source" position={Position.Bottom} />
     </div>
   );

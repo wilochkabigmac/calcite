@@ -49,11 +49,14 @@ interface CalciteState {
 
   selectedNodeIds: Set<string>;
   selectedEdgeId: string | null;
-  inspectorFocus: { field: 'title' | 'content'; nonce: number } | null;
+  // Inline editing session (PLAN.md §R Editing): double-click or node
+  // creation starts it; Enter/Escape/outside click ends it.
+  editingNode: { id: string; field: 'title' | 'content'; nonce: number } | null;
 
   setSelectedNodes: (ids: Set<string>) => void;
   setSelectedEdge: (id: string | null) => void;
-  focusInspector: (field: 'title' | 'content') => void;
+  startEditing: (id: string, field?: 'title' | 'content') => void;
+  stopEditing: () => void;
 
   setView: (view: View) => void;
   setTool: (tool: Tool) => void;
@@ -152,12 +155,13 @@ export const useStore = create<CalciteState>((set, get) => ({
 
   selectedNodeIds: new Set<string>(),
   selectedEdgeId: null,
-  inspectorFocus: null,
+  editingNode: null,
 
   setSelectedNodes: (ids) => set({ selectedNodeIds: ids, selectedEdgeId: null }),
   setSelectedEdge: (id) => set({ selectedEdgeId: id, selectedNodeIds: new Set() }),
-  focusInspector: (field) =>
-    set((s) => ({ inspectorFocus: { field, nonce: (s.inspectorFocus?.nonce ?? 0) + 1 } })),
+  startEditing: (id, field = 'title') =>
+    set((s) => ({ editingNode: { id, field, nonce: (s.editingNode?.nonce ?? 0) + 1 } })),
+  stopEditing: () => set({ editingNode: null }),
 
   setView: (view) => set({ view }),
   setTool: (tool) => set({ tool }),

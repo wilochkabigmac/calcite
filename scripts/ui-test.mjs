@@ -96,6 +96,16 @@ await page.mouse.click(640, 400);
 await page.waitForTimeout(300);
 check('bare click with Node tool creates a node', (await nodeCount()) === 1, `count=${await nodeCount()}`);
 
+// Creation immediately opens the inline title editor, focused (Editing rule).
+const createdFocus = await page.evaluate(() => {
+  const el = document.activeElement;
+  return { isTitleInput: el?.getAttribute('data-testid') === 'node-title-input' };
+});
+check('creation auto-focuses the title field', createdFocus.isTitleInput, JSON.stringify(createdFocus));
+// Leave editing (Esc commits) before the next gesture.
+await page.keyboard.press('Escape');
+await page.waitForTimeout(150);
+
 // --- node creation: drag to size ---
 await page.mouse.move(400, 300);
 await page.mouse.down();
@@ -212,49 +222,108 @@ const hl = await page.evaluate(() => {
 });
 check('selected node is visibly highlighted', hl.found && hl.shadow, JSON.stringify(hl));
 
-// ============ Step 2: inspector, status model, undo/redo ============
+// ============ Step 2: inline editing, settings popover, status model, undo/redo ============
 
-// Inspector shows the selected node and edits reach the node on canvas.
-await page.getByTestId('inspector-title').fill('Alpha');
-await page.getByTestId('inspector-content').fill('First logic step');
-await page.waitForTimeout(200);
-const nodeText = await page
-  .locator('.react-flow__node')
-  .first()
-  .locator('.calcite-node-title')
-  .textContent();
-check('inspector title edit shows on the node', nodeText === 'Alpha', `title=${nodeText}`);
+// Node 1 was created by bare click; its title editor auto-opened and was
+// dismissed with Escape. Now double-click the title to edit inline.
+const node1 = page.locator('.react-flow__node').first();
+await node1.locator('.calcite-node-title').dblclick();
+await page.waitForTimeout(150);
+const titleInput = node1.locator('[data-testid="node-title-input"]');
+check('double-click opens inline title editor', (await titleInput.count()) === 1);
+await titleInput.fill('Alpha');
+await page.keyboard.press('Enter'); // moves to the body field
+await page.waitForTimeout(150);
+const contentInput = node1.locator('[data-testid="node-content-input"]');
+check('Enter moves from title to body field', (await contentInput.count()) === 1);
+await contentInput.fill('First logic step');
+await page.keyboard.press('Enter'); // finishes editing
+await page.waitForTimeout(150);
+const shownTitle = await node1.locator('.calcite-node-title').textContent();
+const shownContent = await node1.locator('.calcite-node-content').textContent();
+check('inline edits show on the node', shownTitle === 'Alpha' && shownContent === 'First logic step', `title=${shownTitle} content=${shownContent}`);
 
-// Default status is draft; mark done via inspector button.
-await page.locator('.calcite-inspector').getByRole('button', { name: 'Mark done' }).click();
+// The type label sits at the very bottom of the node card.
+const lastLabel = await node1.evaluate((el) => {
+  const parts = [...el.querySelectorAll('.calcite-node > *')]
+    .filter((c) => !c.classList.contains('react-flow__handle'))
+    .map((c) => c.className.split(' ')[0]);
+  return parts[parts.length - 1];
+});
+check('type label is the bottom-most part of the node', lastLabel === 'calcite-node-type', `last=${lastLabel}`);
+
+// Hover the node → gear appears to its right; open settings; mark done (✓).
+const nb1 = await node1.boundingBox();
+await page.mouse.move(nb1.x + nb1.width / 2, nb1.y + nb1.height / 2);
+await page.waitForTimeout(150);
+check('gear button appears beside hovered node', await page.locator('.calcite-node-gear').isVisible());
+await page.locator('.calcite-node-gear').click();
+await page.waitForTimeout(150);
+check('settings popover opens with node fields', await page.locator('[data-testid="settings-popover"]').isVisible());
+await page.getByTestId('settings-done').click();
 await page.waitForTimeout(200);
-const st1 = await page.locator('.react-flow__node').first().locator('.calcite-node-status').textContent();
-check('mark done sets status done', st1 === 'done', `status=${st1}`);
+const st1 = await node1.locator('.calcite-node-status').textContent();
+check('settings ✓ marks node done', st1 === 'done', `status=${st1}`);
 
 // Editing content of a done node → stale badge appears.
-await page.getByTestId('inspector-content').fill('First logic step, revised');
+await node1.locator('.calcite-node-content').dblclick();
+await page.waitForTimeout(150);
+await node1.locator('[data-testid="node-content-input"]').fill('First logic step, revised');
+await page.keyboard.press('Escape');
 await page.waitForTimeout(200);
-const staleCount = await page.locator('.react-flow__node').first().locator('.calcite-stale-badge').count();
+const staleCount = await node1.locator('.calcite-stale-badge').count();
 check('stale badge appears after editing a done node', staleCount === 1, `badges=${staleCount}`);
 
-// Re-marking done clears the stale badge.
-await page.locator('.calcite-inspector').getByRole('button', { name: 'Re-mark done' }).click();
+// Re-marking done (settings ✓) clears the stale badge.
+await page.mouse.move(nb1.x + nb1.width / 2, nb1.y + nb1.height / 2);
+await page.locator('.calcite-node-gear').click();
+await page.waitForTimeout(150);
+await page.getByTestId('settings-done').click();
 await page.waitForTimeout(200);
-const staleAfter = await page.locator('.react-flow__node').first().locator('.calcite-stale-badge').count();
+const staleAfter = await node1.locator('.calcite-stale-badge').count();
 check('stale badge clears after re-marking done', staleAfter === 0, `badges=${staleAfter}`);
+await page.keyboard.press('Escape'); // close popover
+await page.waitForTimeout(100);
+
+// Resize: drag the bottom-right grip; the node grows.
+const rb = await node1.boundingBox();
+const sizeBefore = await page.evaluate(() => {
+  const st = window.__calciteStore.getState();
+  return st.sheets[st.activeSheetId].nodes[0].size;
+});
+await page.mouse.move(rb.x + rb.width - 2, rb.y + rb.height - 2);
+await page.mouse.down();
+await page.mouse.move(rb.x + rb.width + 50, rb.y + rb.height + 40, { steps: 6 });
+await page.mouse.up();
+await page.waitForTimeout(250);
+const sizeAfter = await page.evaluate(() => {
+  const st = window.__calciteStore.getState();
+  return st.sheets[st.activeSheetId].nodes[0].size;
+});
+check(
+  'dragging the corner grip resizes the node',
+  sizeAfter.w > sizeBefore.w && sizeAfter.h > sizeBefore.h,
+  `${sizeBefore.w}x${sizeBefore.h} -> ${sizeAfter.w}x${sizeAfter.h}`,
+);
+// Resize cursor appears when hovering near the edge.
+const edgeCursor = await page.evaluate(() => {
+  const el = document.querySelector('.react-flow__node');
+  return el.style.cursor;
+});
+check('resize cursor set near the node edge', ['ew-resize', 'ns-resize', 'nwse-resize'].includes(edgeCursor), `cursor=${edgeCursor || 'none'}`);
 
 // Undo reverts the done-mark; redo restores it.
 await page.keyboard.press('Control+z');
 await page.waitForTimeout(200);
-const stUndo = await page.locator('.react-flow__node').first().locator('.calcite-node-status').textContent();
+const stUndo = await node1.locator('.calcite-node-status').textContent();
 check('undo reverts status change', stUndo === 'done' || stUndo === 'draft' || stUndo === 'ready', `status=${stUndo}`);
 await page.keyboard.press('Control+Shift+z');
 await page.waitForTimeout(200);
 
-// Undo covers node creation: undo both content edit + create? Creation undo:
-// press undo repeatedly and confirm node count shrinks, then redo to restore.
+// Undo covers node creation: press undo repeatedly and confirm node count
+// shrinks, then redo to restore.
 let counts = [];
-for (let i = 0; i < 8; i++) {
+for (let i = 0; i < 10; i++) {
   await page.keyboard.press('Control+z');
   await page.waitForTimeout(120);
   counts.push(await nodeCount());
@@ -262,7 +331,7 @@ for (let i = 0; i < 8; i++) {
 }
 check('undo eventually removes created nodes', counts[counts.length - 1] === 0, `counts=${counts.join(',')}`);
 let redoCounts = [];
-for (let i = 0; i < 8; i++) {
+for (let i = 0; i < 10; i++) {
   await page.keyboard.press('Control+Shift+z');
   await page.waitForTimeout(120);
   redoCounts.push(await nodeCount());
@@ -270,25 +339,30 @@ for (let i = 0; i < 8; i++) {
 }
 check('redo restores the undone nodes', redoCounts[redoCounts.length - 1] === 2, `counts=${redoCounts.join(',')}`);
 
-// Duplicate via context menu, then delete it.
+// Duplicate via context menu, then delete it from the settings popover.
 await page.locator('.react-flow__node').first().click({ button: 'right' });
 await page.waitForTimeout(200);
 await page.locator('.calcite-context-menu').getByRole('button', { name: 'Duplicate' }).click();
 await page.waitForTimeout(300);
 check('context menu duplicate creates a copy', (await nodeCount()) === 3, `count=${await nodeCount()}`);
-await page.locator('.calcite-inspector').getByRole('button', { name: 'Delete' }).click();
-await page.waitForTimeout(300);
-check('inspector delete removes node', (await nodeCount()) === 2, `count=${await nodeCount()}`);
-
-// Priority set in inspector shows badge on node.
-const nb2 = await page.locator('.react-flow__node').first().boundingBox();
-await page.mouse.click(nb2.x + nb2.width / 2, nb2.y + nb2.height / 2);
+await page.locator('.react-flow__node').first().hover();
 await page.waitForTimeout(150);
-const prioInput = page.locator('.calcite-inspector input[type="number"]');
-await prioInput.fill('2');
+await page.locator('.calcite-node-gear').click();
+await page.waitForTimeout(150);
+await page.getByTestId('settings-delete').click();
+await page.waitForTimeout(300);
+check('settings trash deletes the node', (await nodeCount()) === 2, `count=${await nodeCount()}`);
+
+// Priority set in the settings popover shows badge on node.
+await page.locator('.react-flow__node').first().hover();
+await page.locator('.calcite-node-gear').click();
+await page.waitForTimeout(150);
+await page.locator('[data-testid="settings-popover"] input[type="number"]').fill('2');
 await page.waitForTimeout(200);
 const prioBadge = await page.locator('.react-flow__node').first().locator('.calcite-priority-badge').textContent();
 check('priority badge shows on node', prioBadge === '2', `badge=${prioBadge}`);
+await page.keyboard.press('Escape');
+await page.waitForTimeout(100);
 
 // Click the node (moves focus off the inputs onto the canvas) then Ctrl+D.
 const nb3 = await page.locator('.react-flow__node').first().boundingBox();
