@@ -626,18 +626,32 @@ button.danger {
   background: var(--node-bg);
   border: 1.5px solid var(--node-border);
   border-radius: 8px;
-  padding: 8px 10px;
   color: var(--text);
 }
 
 .shape-rounded {
-  border-radius: 16px;
+  border-radius: 26px;
+}
+
+.shape-circle {
+  border-radius: 50%;
 }
 
 .shape-diamond {
   /* clip-path is layout-neutral; transform: rotate(45deg) triggers an
      infinite ResizeObserver loop inside React Flow nodes. */
   clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+/* Inscribed content body: centered, clipped to its computed size so all
+   contents stay inside the shape regardless of shape. */
+.calcite-node-body {
+  display: flex;
+  flex-direction: column;
+  margin: auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .type-note {
@@ -656,6 +670,7 @@ button.danger {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
 }
 
 .calcite-node-status {
@@ -682,9 +697,9 @@ button.danger {
   color: var(--text-dim);
   flex: 1 1 auto;
   min-height: 0;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
+  /* Render Shift+Enter newlines as real line breaks; excess clips inside
+     the node body instead of spilling over the shape. */
+  white-space: pre-wrap;
   overflow: hidden;
 }
 
@@ -696,10 +711,12 @@ button.danger {
   stroke: var(--text-dim);
 }
 
-.react-flow__node {
-  /* Promote each node to its own compositing layer — without this,
-     WebKitGTK leaves fragments of the selection ring behind when a
-     highlighted node is dragged (paint-trail artifacts). */
+.react-flow__node.dragging,
+.calcite-preview-node {
+  /* Layer promotion ONLY while moving: a permanently promoted layer
+     rasterizes text/borders once and smudges them (pixelated text at rest);
+     but without promotion, WebKitGTK leaves paint trails of the selection
+     ring while dragging. RF sets .dragging during node drags. */
   will-change: transform;
 }
 

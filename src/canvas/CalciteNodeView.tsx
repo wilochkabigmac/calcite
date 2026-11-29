@@ -137,6 +137,22 @@ export const CalciteNodeView = memo(function CalciteNodeView({
   // Isolate editing clicks/keys from the canvas and RF.
   const swallow = (e: React.SyntheticEvent) => e.stopPropagation();
 
+  // Inscribed content rectangle per shape (PLAN.md §R): all node contents
+  // must fit INSIDE the shape, so non-rectangular shapes get a smaller
+  // centered body — circle: inscribed ellipse rect (1/√2 each axis),
+  // diamond: half-width/half-height, rect/rounded: full minus padding.
+  const shapeFactor =
+    node.shape === 'circle' ? Math.SQRT1_2 : node.shape === 'diamond' ? 0.5 : 1;
+  const PAD = { x: 10, y: 8 };
+  const bodyW =
+    node.shape === 'rect' || node.shape === 'rounded'
+      ? node.size.w - PAD.x * 2
+      : Math.max(40, node.size.w * shapeFactor - PAD.x * 2);
+  const bodyH =
+    node.shape === 'rect' || node.shape === 'rounded'
+      ? node.size.h - PAD.y * 2
+      : Math.max(30, node.size.h * shapeFactor - PAD.y * 2);
+
   return (
     <div
       className={`calcite-node shape-${node.shape} type-${node.type} ${editing ? 'editing' : ''}`}
@@ -155,6 +171,7 @@ export const CalciteNodeView = memo(function CalciteNodeView({
           {node.priority}
         </span>
       )}
+      <div className="calcite-node-body" style={{ width: bodyW, height: bodyH }}>
       <div className="calcite-node-header">
         {node.type === 'todo' && (
           <input
@@ -235,6 +252,7 @@ export const CalciteNodeView = memo(function CalciteNodeView({
         <div className="calcite-node-group-hint">group</div>
       )}
       <div className="calcite-node-type">{node.type}</div>
+      </div>
       <Handle type="source" position={Position.Bottom} />
     </div>
   );

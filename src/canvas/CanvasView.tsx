@@ -399,6 +399,21 @@ function CanvasInner() {
     se: 'nwse-resize',
   };
 
+  // Is the point inside the triangle (a, b, c)? (barycentric sign method.)
+  function pointInTriangle(
+    px: number, py: number,
+    a: { x: number; y: number }, b: { x: number; y: number }, c: { x: number; y: number },
+  ): boolean {
+    const sign = (p: { x: number; y: number }, q: { x: number; y: number }, r: { x: number; y: number }) =>
+      (p.x - r.x) * (q.y - r.y) - (q.x - r.x) * (p.y - r.y);
+    const d1 = sign({ x: px, y: py }, a, b);
+    const d2 = sign({ x: px, y: py }, b, c);
+    const d3 = sign({ x: px, y: py }, c, a);
+    const neg = d1 < 0 || d2 < 0 || d3 < 0;
+    const pos = d1 > 0 || d2 > 0 || d3 > 0;
+    return !(neg && pos);
+  }
+
   // Mouse mode orchestration per PLAN.md. Native CAPTURE-phase listener on
   // the canvas wrapper, so RF's own pane routing never swallows our gestures.
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -553,17 +568,31 @@ function CanvasInner() {
       // node edges + the settings gear beside the hovered node.
       if (tool === 'select' && !g.creating && !g.arrowFrom && !g.marquee) {
         const hit = nodeRectAt(e.clientX, e.clientY);
-        // The gear sits just outside the node — keep it (and the hover state)
-        // alive while the pointer is over the gear itself.
+        // Keep-alive zone: the node itself, the gear button, or the wedge
+        // between the node's right edge and the gear — so moving the pointer
+        // from the node to the settings button never drops the gear.
         let hoverId = hit?.id ?? null;
         if (!hoverId && hoverNodeRef.current && gearRef.current) {
           const gr = gearRef.current.getBoundingClientRect();
-          if (
+          const overGear =
             e.clientX >= gr.left && e.clientX <= gr.right &&
-            e.clientY >= gr.top && e.clientY <= gr.bottom
-          ) {
-            hoverId = hoverNodeRef.current;
+            e.clientY >= gr.top && e.clientY <= gr.bottom;
+          const nodeEl = document.querySelector<HTMLElement>(
+            `.react-flow__node[data-id="${hoverNodeRef.current}"]`,
+          );
+          let inWedge = false;
+          if (nodeEl) {
+            const nr = nodeEl.getBoundingClientRect();
+            const gearCx = gr.left + gr.width / 2;
+            const gearCy = gr.top + gr.height / 2;
+            inWedge = pointInTriangle(
+              e.clientX, e.clientY,
+              { x: nr.right, y: nr.top },
+              { x: nr.right, y: nr.bottom },
+              { x: gearCx, y: gearCy },
+            );
           }
+          if (overGear || inWedge) hoverId = hoverNodeRef.current;
         }
         if (hoverId) {
           const nodeEl = document.querySelector<HTMLElement>(
@@ -577,6 +606,10 @@ function CanvasInner() {
                 lastCursorEl = nodeEl;
               }
               nodeEl.style.cursor = handle ? RESIZE_CURSORS[handle] : '';
+            } else if (lastCursorEl) {
+              // Pointer in the gear wedge — clear any leftover resize cursor.
+              lastCursorEl.style.cursor = '';
+              lastCursorEl = null;
             }
             hoverNodeRef.current = hoverId;
             if (gearRef.current) {

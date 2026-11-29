@@ -243,19 +243,79 @@ const shownTitle = await node1.locator('.calcite-node-title').textContent();
 const shownContent = await node1.locator('.calcite-node-content').textContent();
 check('inline edits show on the node', shownTitle === 'Alpha' && shownContent === 'First logic step', `title=${shownTitle} content=${shownContent}`);
 
-// The type label sits at the very bottom of the node card.
+// The type label sits at the very bottom of the node body.
 const lastLabel = await node1.evaluate((el) => {
-  const parts = [...el.querySelectorAll('.calcite-node > *')]
+  const parts = [...el.querySelectorAll('.calcite-node-body > *')]
     .filter((c) => !c.classList.contains('react-flow__handle'))
     .map((c) => c.className.split(' ')[0]);
   return parts[parts.length - 1];
 });
 check('type label is the bottom-most part of the node', lastLabel === 'calcite-node-type', `last=${lastLabel}`);
 
+// Shift+Enter newlines render as real line breaks in the node content.
+await node1.locator('.calcite-node-title').dblclick();
+await page.waitForTimeout(120);
+await page.keyboard.press('Enter'); // to body
+const bodyInput = node1.locator('[data-testid="node-content-input"]');
+await bodyInput.fill('line one\nline two\nline three');
+await page.keyboard.press('Enter'); // commit
+await page.waitForTimeout(150);
+const lines = await node1.locator('.calcite-node-content').evaluate((el) => getComputedStyle(el).whiteSpace);
+const contentH = await node1.locator('.calcite-node-content').evaluate((el) => el.getBoundingClientRect().height);
+check('content keeps Shift+Enter line breaks', lines === 'pre-wrap' && contentH > 40, `whiteSpace=${lines} h=${Math.round(contentH)}`);
+
+// Shape fitting: switching to circle inscribes the contents inside the shape.
+await page.locator('.calcite-node-gear').count(); // gear may not be visible yet
+const nbFit = await node1.boundingBox();
+await page.mouse.move(nbFit.x + nbFit.width / 2, nbFit.y + nbFit.height / 2);
+await page.waitForTimeout(120);
+await page.locator('.calcite-node-gear').click();
+await page.waitForTimeout(150);
+await page.locator('[data-testid="settings-popover"] select').first().selectOption('note');
+await page.locator('[data-testid="settings-popover"] select').nth(1).selectOption('circle');
+await page.waitForTimeout(200);
+const fit = await page.evaluate(() => {
+  const card = document.querySelector('.react-flow__node .calcite-node');
+  const body = card.querySelector('.calcite-node-body');
+  const cr = card.getBoundingClientRect();
+  const br = body.getBoundingClientRect();
+  const cardCs = getComputedStyle(card);
+  // body must sit strictly inside the card with margin on all sides
+  const margins = {
+    left: br.left - cr.left,
+    top: br.top - cr.top,
+    right: cr.right - br.right,
+    bottom: cr.bottom - br.bottom,
+  };
+  return {
+    radius: cardCs.borderRadius,
+    margins,
+    inside: Object.values(margins).every((m) => m >= 5),
+  };
+});
+check(
+  'circle shape rounds fully and inscribes contents',
+  fit.radius.startsWith('50%') || fit.radius === '9999px' || parseFloat(fit.radius) > 40,
+  `radius=${fit.radius}`,
+);
+check('contents fit inside the shape (inscribed margins)', fit.inside, JSON.stringify(fit.margins));
+await page.keyboard.press('Escape'); // close popover
+await page.waitForTimeout(100);
+
 // Hover the node → gear appears to its right; open settings; mark done (✓).
 const nb1 = await node1.boundingBox();
 await page.mouse.move(nb1.x + nb1.width / 2, nb1.y + nb1.height / 2);
 await page.waitForTimeout(150);
+// Move through the wedge between the node's right edge and the gear —
+// the gear must stay alive during the whole journey.
+const gx = nb1.x + nb1.width + 14;
+const gy = nb1.y + nb1.height / 2;
+await page.mouse.move((nb1.x + nb1.width + gx) / 2, gy, { steps: 4 });
+await page.waitForTimeout(80);
+const wedgeAlive = await page.locator('.calcite-node-gear').isVisible();
+await page.mouse.move(gx, gy, { steps: 3 });
+await page.waitForTimeout(80);
+check('gear survives the node→button wedge', wedgeAlive && await page.locator('.calcite-node-gear').isVisible());
 check('gear button appears beside hovered node', await page.locator('.calcite-node-gear').isVisible());
 await page.locator('.calcite-node-gear').click();
 await page.waitForTimeout(150);
