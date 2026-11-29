@@ -23,11 +23,24 @@ export const CalciteNodeView = memo(function CalciteNodeView({
 }: NodeProps<CalciteRFNode>) {
   const node = data;
   const stale = isStale(node);
-  const markDone = useStore((s) => s.markDone);
-  const setStatus = useStore((s) => s.setStatus);
   const updateNode = useStore((s) => s.updateNode);
   const editingNode = useStore((s) => s.editingNode);
   const stopEditing = useStore((s) => s.stopEditing);
+  const selected = useStore((s) => s.selectedNodeIds.has(node.id));
+  const tool = useStore((s) => s.tool);
+  const gripsVisible = selected && tool === 'select';
+
+  // Todo paragraphs: each non-empty content line carries a checkbox; its
+  const todoLines = node.type === 'todo'
+    ? node.content.split('\n')
+    : null;
+  const toggleTodoItem = (idx: number) => (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const done = new Set(node.todoDone);
+    if (done.has(idx)) done.delete(idx);
+    else done.add(idx);
+    updateNode(node.id, { todoDone: [...done] });
+  };
 
   const editing = editingNode?.id === node.id;
   const editingTitle = editing && editingNode!.field === 'title';
@@ -79,13 +92,6 @@ export const CalciteNodeView = memo(function CalciteNodeView({
     tryFocus();
     return () => cancelAnimationFrame(raf);
   }, [editing, editingTitle, editingContent]);
-
-  const toggleTodo = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    // Todo toggle: done <-> ready (never clobbers rework/draft intent).
-    if (node.status === 'done') setStatus([node.id], 'ready');
-    else if (node.status !== 'rework') markDone([node.id]);
-  };
 
   // Title: Enter moves to the body; Escape commits and closes.
   const onTitleKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -183,17 +189,6 @@ export const CalciteNodeView = memo(function CalciteNodeView({
       )}
       <div className="calcite-node-body" style={{ width: bodyW, height: bodyH }}>
       <div className="calcite-node-header">
-        {node.type === 'todo' && (
-          <input
-            type="checkbox"
-            className="calcite-todo-check nodrag"
-            checked={node.status === 'done'}
-            onClick={toggleTodo}
-            onMouseDown={(e) => e.stopPropagation()}
-            readOnly
-            title="Toggle done"
-          />
-        )}
         {editing ? (
           <input
             ref={titleRef}
@@ -249,7 +244,29 @@ export const CalciteNodeView = memo(function CalciteNodeView({
           />
         ) : (
           <div className="calcite-node-content">
-            {node.content}
+            {todoLines ? (
+              todoLines.map((line, i) =>
+                line.trim() === '' ? (
+                  <div key={i} className="calcite-todo-gap" />
+                ) : (
+                  <label key={i} className="calcite-todo-line nodrag" onMouseDown={swallow}>
+                    <input
+                      type="checkbox"
+                      checked={node.todoDone.includes(i)}
+                      onClick={toggleTodoItem(i)}
+                      onMouseDown={swallow}
+                      readOnly
+                      title="Toggle item"
+                    />
+                    <span className={node.todoDone.includes(i) ? 'done' : ''}>
+                      {line}
+                    </span>
+                  </label>
+                ),
+              )
+            ) : (
+              node.content
+            )}
           </div>
         )
       )}
@@ -263,6 +280,19 @@ export const CalciteNodeView = memo(function CalciteNodeView({
       )}
       <div className="calcite-node-type">{node.type}</div>
       </div>
+      {gripsVisible && (
+        <>
+          <span className="calcite-grip e" />
+          <span className="calcite-grip s" />
+          <span
+            className="calcite-grip se"
+            style={{
+              right: node.shape === 'circle' ? '14.7%' : node.shape === 'diamond' ? '25%' : '-4px',
+              bottom: node.shape === 'circle' ? '14.7%' : node.shape === 'diamond' ? '25%' : '-4px',
+            }}
+          />
+        </>
+      )}
       <Handle type="source" position={Position.Bottom} />
     </div>
   );

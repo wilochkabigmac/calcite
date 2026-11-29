@@ -301,6 +301,28 @@ const lines = await node1.locator('.calcite-node-content').evaluate((el) => getC
 const contentH = await node1.locator('.calcite-node-content').evaluate((el) => el.getBoundingClientRect().height);
 check('content keeps Shift+Enter line breaks', lines === 'pre-wrap' && contentH > 40, `whiteSpace=${lines} h=${Math.round(contentH)}`);
 
+// Todo nodes: a checkbox per content paragraph; toggling strikes the line.
+await page.locator('.calcite-node-gear').count();
+const nbTodo = await node1.boundingBox();
+await page.mouse.move(nbTodo.x + nbTodo.width / 2, nbTodo.y + nbTodo.height / 2);
+await page.waitForTimeout(120);
+await page.locator('.calcite-node-gear').click();
+await page.waitForTimeout(150);
+await page.locator('[data-testid="settings-popover"] select').first().selectOption('todo');
+await page.waitForTimeout(150);
+await node1.locator('.calcite-node-title').dblclick();
+await page.waitForTimeout(120);
+await page.keyboard.press('Enter'); // to body
+await node1.locator('[data-testid="node-content-input"]').fill('first item\nsecond item\nthird item');
+await page.keyboard.press('Enter'); // commit
+await page.waitForTimeout(200);
+const checkCount = await node1.locator('.calcite-todo-line input[type="checkbox"]').count();
+check('todo node shows a checkbox per paragraph', checkCount === 3, `boxes=${checkCount}`);
+await node1.locator('.calcite-todo-line input[type="checkbox"]').first().click();
+await page.waitForTimeout(150);
+const struck = await node1.locator('.calcite-todo-line span.done').count();
+check('toggling a todo paragraph strikes its line', struck === 1, `done=${struck}`);
+
 // Shape fitting: switching to circle inscribes the contents inside the shape.
 await page.locator('.calcite-node-gear').count(); // gear may not be visible yet
 const nbFit = await node1.boundingBox();
@@ -440,7 +462,7 @@ await page.waitForTimeout(200);
 // Undo covers node creation: press undo repeatedly and confirm node count
 // shrinks, then redo to restore.
 let counts = [];
-for (let i = 0; i < 10; i++) {
+for (let i = 0; i < 20; i++) {
   await page.keyboard.press('Control+z');
   await page.waitForTimeout(120);
   counts.push(await nodeCount());
@@ -448,7 +470,7 @@ for (let i = 0; i < 10; i++) {
 }
 check('undo eventually removes created nodes', counts[counts.length - 1] === 0, `counts=${counts.join(',')}`);
 let redoCounts = [];
-for (let i = 0; i < 10; i++) {
+for (let i = 0; i < 20; i++) {
   await page.keyboard.press('Control+Shift+z');
   await page.waitForTimeout(120);
   redoCounts.push(await nodeCount());

@@ -23,7 +23,7 @@ import {
 import '@xyflow/react/dist/style.css';
 import { useStore } from '../state/store';
 import { newCalciteEdge, newCalciteNode } from '../types';
-import type { CalciteNode, CalciteEdge, EdgePath, SheetFile } from '../types';
+import type { CalciteNode, CalciteEdge, EdgePath, NodeShape, SheetFile } from '../types';
 import {
   CalciteNodeView,
   type CalciteRFNode,
@@ -171,6 +171,7 @@ function CanvasInner() {
     resized: {
       id: string;
       handle: 'e' | 's' | 'se';
+      shape: NodeShape;
       x0: number; y0: number; // screen px at press
       w0: number; h0: number; // node size at press (flow px)
     } | null;
@@ -390,10 +391,44 @@ function CanvasInner() {
     return nodeRectAt(clientX, clientY)?.id ?? null;
   }
 
-  // Which resize grip (if any) is the point near? Right edge → 'e', bottom
-  // edge → 's', bottom-right corner → 'se'. GRIP is in screen px.
+  // Shape of a node id (read through the store, not the closure).
+  function shapeOf(id: string): NodeShape {
+    const st = useStore.getState();
+    const n = st.sheets[st.activeSheetId!]?.nodes.find((m) => m.id === id);
+    return n?.shape ?? 'rect';
+  }
+
+  // Which resize grip (if any) is the point near? For rect/rounded: right
+  // edge → 'e', bottom edge → 's', corner → 'se'. For circle/diamond the
+  // grips anchor to the SHAPE boundary: the E/S vertices (edge midpoints)
+  // and the diagonal point where the shape's slanted edge crosses ~45° —
+  // dragging that point resizes the node proportionally (uniform scale).
   const RESIZE_GRIP = 7;
-  function gripHandleAt(clientX: number, clientY: number, rect: DOMRect): 'e' | 's' | 'se' | null {
+  function gripHandleAt(
+    clientX: number,
+    clientY: number,
+    rect: DOMRect,
+    shape: NodeShape,
+  ): 'e' | 's' | 'se' | null {
+    if (shape === 'circle' || shape === 'diamond') {
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      if (
+        clientX >= rect.right - RESIZE_GRIP &&
+        Math.abs(clientY - cy) <= RESIZE_GRIP * 2
+      ) return 'e';
+      if (
+        clientY >= rect.bottom - RESIZE_GRIP &&
+        Math.abs(clientX - cx) <= RESIZE_GRIP * 2
+      ) return 's';
+      const k = shape === 'circle' ? 0.8536 : 0.75;
+      const ax = rect.left + rect.width * k;
+      const ay = rect.top + rect.height * k;
+      const dx = clientX - ax;
+      const dy = clientY - ay;
+      if (dx * dx + dy * dy <= (RESIZE_GRIP + 3) ** 2) return 'se';
+      return null;
+    }
     const nearE = clientX >= rect.right - RESIZE_GRIP;
     const nearS = clientY >= rect.bottom - RESIZE_GRIP;
     if (nearE && nearS) return 'se';
@@ -472,7 +507,7 @@ function CanvasInner() {
         // Resize grips win over node drag and marquee.
         const hit = nodeRectAt(e.clientX, e.clientY);
         if (hit) {
-          const handle = gripHandleAt(e.clientX, e.clientY, hit.rect);
+          const handle = gripHandleAt(e.clientX, e.clientY, hit.rect, shapeOf(hit.id));
           if (handle) {
             e.preventDefault();
             e.stopPropagation();
@@ -485,6 +520,7 @@ function CanvasInner() {
               resized: {
                 id: hit.id,
                 handle,
+                shape: shapeOf(hit.id),
                 x0: e.clientX,
                 y0: e.clientY,
                 w0: node.size.w,
@@ -552,14 +588,38 @@ function CanvasInner() {
     const onMove = (e: MouseEvent) => {
       const g = gestureRef.current;
 
-      // Node resizing (select mode): right/bottom edges drag the size.
+      // Node resizing (select mode): right/bottom edges drag the size; for
+      // circle/diamond the SE grip scales the shape proportionally.
       if (g.resized) {
         const rz = g.resized;
         const vp = getViewport();
-        const dx = (e.clientX - rz.x0) / vp.zoom;
-        const dy = (e.clientY - rz.y0) / vp.zoom;
-        const w = Math.max(MIN_NODE_W, Math.round(rz.w0 + (rz.handle.includes('e') ? dx : 0)));
-        const h = Math.max(MIN_NODE_H, Math.round(rz.h0 + (rz.handle.includes('s') ? dy : 0)));
+        let w: number;
+        let h: number;
+        if (
+          rz.handle === 'se' &&
+          (rz.shape === 'circle' || rz.shape === 'diamond')
+        ) {
+          // Uniform scale from the pointer's normalized radial distance to
+          // the shape's diagonal anchor — the shape never deforms.
+          const nodeEl = document.querySelector<HTMLElement>(
+            `.react-flow__node[data-id="${rz.id}"]`,
+          );
+          const r = nodeEl?.getBoundingClientRect();
+          const k = rz.shape === 'circle' ? 0.8536 : 0.75;
+          const lx = r ? e.clientX - r.left : e.clientX - rz.x0;
+          const ly = r ? e.clientY - r.top : e.clientY - rz.y0;
+          const s = Math.max(
+            0.2,
+            Math.sqrt((lx / (k * rz.w0)) ** 2 + (ly / (k * rz.h0)) ** 2),
+          );
+          w = Math.max(MIN_NODE_W, Math.round(rz.w0 * s));
+          h = Math.max(MIN_NODE_H, Math.round(rz.h0 * s));
+        } else {
+          const dx = (e.clientX - rz.x0) / vp.zoom;
+          const dy = (e.clientY - rz.y0) / vp.zoom;
+          w = Math.max(MIN_NODE_W, Math.round(rz.w0 + (rz.handle.includes('e') ? dx : 0)));
+          h = Math.max(MIN_NODE_H, Math.round(rz.h0 + (rz.handle.includes('s') ? dy : 0)));
+        }
         const sid = useStore.getState().activeSheetId;
         if (sid) {
           updateSheet(sid, (draft: SheetFile) => ({
@@ -609,7 +669,7 @@ function CanvasInner() {
           );
           if (nodeEl) {
             if (hit) {
-              const handle = gripHandleAt(e.clientX, e.clientY, hit.rect);
+              const handle = gripHandleAt(e.clientX, e.clientY, hit.rect, shapeOf(hit.id));
               if (lastCursorEl !== nodeEl) {
                 if (lastCursorEl) lastCursorEl.style.cursor = '';
                 lastCursorEl = nodeEl;

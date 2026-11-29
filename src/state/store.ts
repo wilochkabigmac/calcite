@@ -374,13 +374,25 @@ export const useStore = create<CalciteState>((set, get) => ({
         if (!idSet.has(n.id)) return n;
         // R table: done/prompted stamp a content hash; user-set ready/rework
         // clears it (the node is in play again); reset → draft, no hash.
+        let next = n;
         if (status === 'done' || status === 'prompted') {
-          return { ...n, status, statusHash: contentHashOf(n.content), updatedAt: now };
+          next = { ...n, status, statusHash: contentHashOf(n.content), updatedAt: now };
+        } else if (status === 'draft') {
+          next = { ...n, status, statusHash: null, changeRequests: [], updatedAt: now };
+        } else {
+          next = { ...n, status, statusHash: null, updatedAt: now };
         }
-        if (status === 'draft') {
-          return { ...n, status, statusHash: null, changeRequests: [], updatedAt: now };
+        // Todo nodes: marking done checks every paragraph; reset clears them.
+        if (n.type === 'todo') {
+          const all = n.content.split('\n').length;
+          next.todoDone =
+            status === 'done' || status === 'prompted'
+              ? Array.from({ length: all }, (_, i) => i)
+              : status === 'draft'
+                ? []
+                : next.todoDone;
         }
-        return { ...n, status, statusHash: null, updatedAt: now };
+        return next;
       }),
     }));
   },

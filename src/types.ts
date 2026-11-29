@@ -45,6 +45,8 @@ export interface CalciteNode {
   statusHash: string | null;
   priority: number | null;
   changeRequests: string[];
+  // Todo nodes: indices of checked content paragraphs (lines).
+  todoDone: number[];
   attachments: Attachment[];
   nodeLinks: NodeLink[];
   position: { x: number; y: number };
@@ -146,6 +148,7 @@ export function newCalciteNode(
     statusHash: null,
     priority: null,
     changeRequests: [],
+    todoDone: [],
     attachments: [],
     nodeLinks: [],
     position,

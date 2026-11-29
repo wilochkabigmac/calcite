@@ -62,6 +62,7 @@ Sheet file: `{ schemaVersion, sheetId, projectId, name, viewport: {x,y,zoom}, no
   "color": removed — node tint derives from status (theme-aware),
   "title": "string",
   "content": "string (plain text v1; markdown render v1.5)",
+  "todoDone": [0, 2] (todo nodes: indices of checked content paragraphs; mark-done checks all, reset clears),
   "status": "draft | ready | prompted | done | rework",
   "statusHash": "sha256(content) at the moment status became prompted/done, else null",
   "priority": 2,

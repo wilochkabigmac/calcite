@@ -7,8 +7,8 @@
   --text: #1a1a1a;
   --text-dim: #6b6b6b;
   --accent: #4f6bed;
-  --node-bg: #ffffff;
-  --node-border: #b9b9c9;
+  --node-bg: #e9ecf2;
+  --node-border: #b0b4c2;
   --node-selected: var(--accent);
   --danger: #c04545;
 
@@ -700,6 +700,9 @@ button.danger {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  /* Paint above the diamond SVG frame (absolute inset 0). */
+  position: relative;
+  z-index: 1;
 }
 
 .type-note {
@@ -905,6 +908,64 @@ button.danger {
   flex-shrink: 0;
   accent-color: var(--accent);
   cursor: pointer;
+}
+
+/* Per-paragraph todo lines (checkbox next to each content line). */
+.calcite-todo-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-dim);
+  cursor: pointer;
+  padding: 1px 0;
+}
+
+.calcite-todo-line input {
+  flex-shrink: 0;
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.calcite-todo-line span.done {
+  text-decoration: line-through;
+  opacity: 0.55;
+}
+
+.calcite-todo-gap {
+  height: 6px;
+}
+
+/* Resize grip dots (visual hint on the selected node; the actual hit zones
+   are geometric in CanvasView). Anchored to the shape boundary: E/S at the
+   edge midpoints, SE at the shape's diagonal point per shape. */
+.calcite-grip {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 1.5px solid var(--panel);
+  box-shadow: 0 0 3px rgb(0 0 0 / 0.3);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.calcite-grip.e {
+  right: -5px;
+  top: calc(50% - 5px);
+  cursor: ew-resize;
+}
+
+.calcite-grip.s {
+  bottom: -5px;
+  left: calc(50% - 5px);
+  cursor: ns-resize;
+}
+
+.calcite-grip.se {
+  cursor: nwse-resize;
 }
 
 .calcite-node-media-placeholder,
