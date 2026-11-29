@@ -127,6 +127,21 @@ await page.mouse.up();
 await page.waitForTimeout(300);
 check('arrow drag connects the two nodes', (await page.locator('.react-flow__edge').count()) === 1, `edges=${await page.locator('.react-flow__edge').count()}`);
 
+// --- connecting the same two nodes again cancels the edge (toggle) ---
+await page.mouse.move(fBox.x + fBox.width / 2, fBox.y + fBox.height / 2);
+await page.mouse.down();
+await page.mouse.move(sBox.x + sBox.width / 2, sBox.y + sBox.height / 2, { steps: 8 });
+await page.mouse.up();
+await page.waitForTimeout(300);
+check('reconnecting the same nodes cancels the edge', (await page.locator('.react-flow__edge').count()) === 0, `edges=${await page.locator('.react-flow__edge').count()}`);
+// Connect once more so later steps have the edge back.
+await page.mouse.move(fBox.x + fBox.width / 2, fBox.y + fBox.height / 2);
+await page.mouse.down();
+await page.mouse.move(sBox.x + sBox.width / 2, sBox.y + sBox.height / 2, { steps: 8 });
+await page.mouse.up();
+await page.waitForTimeout(300);
+check('reconnecting after cancel restores the edge', (await page.locator('.react-flow__edge').count()) === 1, `edges=${await page.locator('.react-flow__edge').count()}`);
+
 // --- marquee selection in Cursor mode ---
 await page.getByRole('button', { name: 'Cursor' }).click();
 await page.mouse.click(950, 650); // clear selection
@@ -299,6 +314,26 @@ check(
   `radius=${fit.radius}`,
 );
 check('contents fit inside the shape (inscribed margins)', fit.inside, JSON.stringify(fit.margins));
+
+// Diamond selection highlight: clip-path clips box-shadow, so the ring is a
+// drop-shadow filter on the clipped silhouette. Check BEFORE closing the
+// popover — Escape also clears the selection (global gesture cancel).
+await page.locator('[data-testid="settings-popover"] select').nth(1).selectOption('diamond');
+await page.waitForTimeout(150);
+const diaSel = await page.evaluate(() => {
+  const card = document.querySelector('.react-flow__node.selected .calcite-node');
+  if (!card) return { selected: false };
+  return { selected: true, filter: getComputedStyle(card).filter };
+});
+check(
+  'selected diamond node is visibly highlighted',
+  diaSel.selected && diaSel.filter.includes('drop-shadow'),
+  JSON.stringify(diaSel),
+);
+// Restore rect/logic so later steps edit a normal node.
+await page.locator('[data-testid="settings-popover"] select').nth(1).selectOption('rect');
+await page.locator('[data-testid="settings-popover"] select').first().selectOption('logic');
+await page.waitForTimeout(150);
 await page.keyboard.press('Escape'); // close popover
 await page.waitForTimeout(100);
 

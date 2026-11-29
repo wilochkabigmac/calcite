@@ -11,6 +11,19 @@ const NODE_TYPES: CalciteNodeType[] = ['logic', 'note', 'todo', 'media', 'group'
 const SHAPES: NodeShape[] = ['rect', 'rounded', 'diamond', 'circle'];
 const STATUSES: NodeStatus[] = ['draft', 'ready', 'done', 'rework']; // prompted is automatic-only
 
+// Fill presets (swatch row) — replaces the native color picker, whose
+// hex-presets dropdown panel cannot be themed.
+const SWATCHES: { value: string; name: string }[] = [
+  { value: '#4f6bed', name: 'Accent' },
+  { value: '#2e9e5b', name: 'Green' },
+  { value: '#b8860b', name: 'Amber' },
+  { value: '#d0603c', name: 'Orange' },
+  { value: '#c04545', name: 'Red' },
+  { value: '#8e6ec8', name: 'Purple' },
+  { value: '#e8e8ec', name: 'Light' },
+  { value: '#111318', name: 'Dark' },
+];
+
 const GearIcon = () => (
   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <circle cx="12" cy="12" r="3" />
@@ -141,14 +154,27 @@ export function NodeSettings({
           />
         </label>
       </div>
-      <label className="calcite-label">
+      <div className="calcite-label">
         Fill
-        <input
-          type="color"
-          value={node.color ?? '#23262e'}
-          onChange={(e) => updateNode(node.id, { color: e.target.value })}
-        />
-      </label>
+        <div className="calcite-swatch-row">
+          {SWATCHES.map((c) => (
+            <button
+              key={c.value}
+              className={`calcite-swatch ${node.color === c.value ? 'active' : ''}`}
+              style={{ background: c.value }}
+              title={c.name}
+              aria-label={c.name}
+              onClick={() => updateNode(node.id, { color: c.value })}
+            />
+          ))}
+          <button
+            className={`calcite-swatch calcite-swatch-none ${node.color === null ? 'active' : ''}`}
+            title="Default (no fill)"
+            aria-label="Default (no fill)"
+            onClick={() => updateNode(node.id, { color: null })}
+          />
+        </div>
+      </div>
 
       {node.status === 'rework' && (
         <div className="calcite-label">

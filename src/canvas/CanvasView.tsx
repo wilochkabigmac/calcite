@@ -338,11 +338,18 @@ function CanvasInner() {
   const addEdgeWith = useCallback(
     (source: string, target: string) => {
       if (!activeSheetId || source === target) return;
-      const edge = newCalciteEdge(source, target, arrowTool);
-      updateSheet(activeSheetId, (draft: SheetFile) => ({
-        ...draft,
-        edges: [...draft.edges, edge],
-      }));
+      updateSheet(activeSheetId, (draft: SheetFile) => {
+        // Connecting two already-connected nodes again cancels the edge
+        // (toggle) instead of duplicating it.
+        const existing = draft.edges.find(
+          (e) => e.source === source && e.target === target,
+        );
+        if (existing) {
+          return { ...draft, edges: draft.edges.filter((e) => e.id !== existing.id) };
+        }
+        const edge = newCalciteEdge(source, target, arrowTool);
+        return { ...draft, edges: [...draft.edges, edge] };
+      });
     },
     [activeSheetId, arrowTool, updateSheet],
   );

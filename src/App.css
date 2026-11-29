@@ -109,12 +109,6 @@ select {
   background-color: var(--bg);
 }
 
-input[type='color'] {
-  padding: 2px 3px;
-  height: 28px;
-  width: 100%;
-}
-
 /* ---------- shell ---------- */
 
 .calcite-shell {
@@ -726,6 +720,23 @@ button.danger {
   box-shadow: 0 0 0 2px var(--accent);
 }
 
+/* Diamond: clip-path clips the box-shadow away, so the selection ring is a
+   drop-shadow filter — it follows the clipped silhouette. */
+.react-flow__node.selected .shape-diamond {
+  border-color: transparent;
+  box-shadow: none;
+  filter: drop-shadow(0 0 1px var(--accent))
+    drop-shadow(0 0 1px var(--accent))
+    drop-shadow(0 0 1.5px var(--accent));
+}
+
+/* Priority badge must sit INSIDE the diamond silhouette (clip-path would
+   cut a corner-positioned badge). */
+.shape-diamond .calcite-priority-badge {
+  top: 25%;
+  right: 25%;
+}
+
 /* ---------- overlays ---------- */
 
 .calcite-overlay {
@@ -1012,4 +1023,39 @@ button.danger {
 /* Edge panel: narrower than the old inspector. */
 .calcite-edge-panel {
   width: 230px;
+}
+
+/* ---------- fill swatches (replaces native color picker) ---------- */
+
+.calcite-swatch-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.calcite-swatch {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 10px;
+  border: 2px solid var(--panel-border);
+  flex-shrink: 0;
+}
+
+.calcite-swatch.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.calcite-swatch-none {
+  background: var(--node-bg) !important;
+  /* diagonal slash marks "no fill" */
+  background-image: linear-gradient(
+    135deg,
+    transparent 45%,
+    var(--text-dim) 45%,
+    var(--text-dim) 55%,
+    transparent 55%
+  ) !important;
 }
