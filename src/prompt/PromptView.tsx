@@ -30,18 +30,43 @@ export async function copyText(text: string): Promise<boolean> {
 
 export function PromptView() {
   const result = useStore((s) => s.promptResult);
+  const viewingEntry = useStore((s) => s.viewingEntry);
   const closePrompt = useStore((s) => s.closePrompt);
+  const closeHistoryPrompt = useStore((s) => s.closeHistoryPrompt);
 
-  if (!result) return null;
-  return <PromptViewInner result={result} onBack={closePrompt} />;
+  if (result) return <PromptViewInner result={result} onBack={closePrompt} />;
+  if (viewingEntry) {
+    return (
+      <PromptViewInner
+        result={{
+          promptText: viewingEntry.promptText,
+          targets: [],
+          contexts: [],
+          excluded: [],
+          warnings: [],
+          relationships: [],
+        }}
+        onBack={closeHistoryPrompt}
+        meta={viewingEntry.createdAt ? new Date(viewingEntry.createdAt).toLocaleString() : ''}
+        historyEntry
+      />
+    );
+  }
+  return null;
 }
 
 function PromptViewInner({
   result,
   onBack,
+  meta,
+  historyEntry,
 }: {
   result: CompileResult;
   onBack: () => void;
+  /** Override the default "N targets · M context" meta line. */
+  meta?: string;
+  /** Re-viewing a past prompt: no target flips happened just now. */
+  historyEntry?: boolean;
 }) {
   const hasWarnings = result.warnings.length > 0;
   return (
@@ -49,8 +74,8 @@ function PromptViewInner({
       <div className="calcite-prompt-header">
         <span className="calcite-prompt-title">Compiled prompt</span>
         <span className="calcite-prompt-meta">
-          {result.targets.length} target{result.targets.length === 1 ? '' : 's'} ·{' '}
-          {result.contexts.length} context
+          {meta ?? `${result.targets.length} target${result.targets.length === 1 ? '' : 's'} · ${result.contexts.length} context`}
+          {historyEntry ? ' · from history' : ''}
         </span>
         <div className="calcite-prompt-header-actions">
           <button onClick={() => void copyText(result.promptText)} data-testid="prompt-copy">

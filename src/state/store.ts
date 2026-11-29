@@ -60,6 +60,20 @@ interface CalciteState {
   reviewOpen: boolean;
   promptResult: CompileResult | null;
 
+  // Prompt history (Step 4): entries, click-through focus, re-viewing.
+  history: PromptEntry[];
+  /** Entry opened from history: canvas centers + highlights its nodes. */
+  historyFocus: { entry: PromptEntry; missing: number; total: number } | null;
+  /** Entry whose prompt text is being read (from history, read-only). */
+  viewingEntry: PromptEntry | null;
+
+  loadHistory: () => Promise<void>;
+  openHistoryEntry: (entry: PromptEntry) => Promise<void>;
+  clearHistoryFocus: () => void;
+  viewHistoryPrompt: (entry: PromptEntry) => void;
+  closeHistoryPrompt: () => void;
+  markHistoryTargetsDone: () => Promise<void>;
+
   setSelectedNodes: (ids: Set<string>) => void;
   setSelectedEdge: (id: string | null) => void;
   startEditing: (id: string, field?: 'title' | 'content') => void;
@@ -175,6 +189,10 @@ export const useStore = create<CalciteState>((set, get) => ({
   reviewOpen: false,
   promptResult: null,
 
+  history: [],
+  historyFocus: null,
+  viewingEntry: null,
+
   setSelectedNodes: (ids) => set({ selectedNodeIds: ids, selectedEdgeId: null }),
   setSelectedEdge: (id) => set({ selectedEdgeId: id, selectedNodeIds: new Set() }),
   startEditing: (id, field = 'title') =>
@@ -184,6 +202,72 @@ export const useStore = create<CalciteState>((set, get) => ({
   openReview: () => set({ reviewOpen: true }),
   closeReview: () => set({ reviewOpen: false }),
   closePrompt: () => set({ view: 'work', promptResult: null }),
+
+  loadHistory: async () => {
+    try {
+      const all = (await api.listHistory()) as PromptEntry[];
+      // Copy: never alias the backend's array (a mock can hand us its live
+      // array; mutating it would mutate app state).
+      set({ history: [...all] });
+    } catch (e) {
+      set({ error: String(e) });
+    }
+  },
+
+  openHistoryEntry: async (entry) => {
+    // Resolve the entry's project: open it if it isn't already.
+    const st = get();
+    if (st.current?.manifest.projectId !== entry.projectId) {
+      const ref = st.config.projects.find((p) => p.projectId === entry.projectId);
+      if (!ref) {
+        set({ error: 'This prompt belongs to a project that is no longer in recent projects.' });
+        return;
+      }
+      await st.openProject(ref.path);
+    }
+    // Open the entry's sheet if the manifest still has it; otherwise fall
+    // back to the first sheet (all nodes count as missing).
+    const after = get();
+    const sheetId = after.current?.manifest.sheets.some((s) => s.sheetId === entry.sheetId)
+      ? entry.sheetId
+      : after.current?.manifest.sheets[0]?.sheetId;
+    if (!sheetId) {
+      set({ error: 'This prompt\'s project has no sheets left.' });
+      return;
+    }
+    await after.setActiveSheet(sheetId);
+    // How many of the entry's nodes survived on the sheet?
+    const st2 = get();
+    const sheet = st2.sheets[sheetId];
+    const ids = [...new Set([...entry.targetNodeIds, ...entry.contextNodeIds])];
+    const missing = sheet ? ids.filter((id) => !sheet.nodes.some((n) => n.id === id)).length : ids.length;
+    set({
+      historyFocus: { entry, missing, total: ids.length },
+      view: 'work',
+      viewingEntry: null,
+    });
+  },
+
+  clearHistoryFocus: () => set({ historyFocus: null }),
+
+  viewHistoryPrompt: (entry) => set({ viewingEntry: entry, view: 'prompt' }),
+
+  closeHistoryPrompt: () => set((s) => ({ view: s.historyFocus ? 'work' : 'history', viewingEntry: null })),
+
+  markHistoryTargetsDone: async () => {
+    const st = get();
+    if (!st.historyFocus || !st.activeSheetId) return;
+    const ids = st.historyFocus.entry.targetNodeIds;
+    st.updateSheet(st.activeSheetId, (draft) => ({
+      ...draft,
+      nodes: draft.nodes.map((n) =>
+        ids.includes(n.id) && n.status !== 'done'
+          ? { ...n, status: 'done' as const, statusHash: contentHashOf(n.content), updatedAt: new Date().toISOString() }
+          : n,
+      ),
+    }));
+    await st.flushSheet(st.activeSheetId);
+  },
 
   generatePrompt: async (comment, groups) => {
     const st = get();
@@ -250,6 +334,7 @@ export const useStore = create<CalciteState>((set, get) => ({
 
     try {
       await api.saveHistory(entry.promptId, entry);
+      set((s) => ({ history: [entry, ...s.history] }));
     } catch (e) {
       set({ error: String(e) });
     }
@@ -268,6 +353,7 @@ export const useStore = create<CalciteState>((set, get) => ({
       const root = await api.defaultProjectsRoot();
       const withRoot = { ...config, defaultRoot: config.defaultRoot ?? root };
       set({ config: withRoot, ready: true });
+      void get().loadHistory();
     } catch (e) {
       set({ error: String(e), ready: true });
     }

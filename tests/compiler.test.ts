@@ -210,10 +210,41 @@ describe('rendering', () => {
     expect(r.promptText).toContain('1. N');
   });
 
-  it('shows "(no priorities set)" without priorities', () => {
+  it('shows "(no priorities or dependencies)" without priorities or dep edges', () => {
     const s = sheet([node({ id: 'a1' })]);
     const r = compile(s, ['a1']);
-    expect(r.promptText).toContain('(no priorities set)');
+    expect(r.promptText).toContain('(no priorities or dependencies)');
+  });
+
+  it('derives a dependency-based suggested order when no priorities are set', () => {
+    // App base context -> Implement X; Implement X -> Change A, Change B,
+    // Implement Y; Change B blocks Implement Y. Order: X, then A/B, then Y.
+    const s = sheet([
+      { ...node({ id: 'x1', title: 'Implement X' }) },
+      { ...node({ id: 'ca', title: 'Change A' }) },
+      { ...node({ id: 'cb', title: 'Change B' }) },
+      { ...node({ id: 'y1', title: 'Implement Y' }) },
+    ], [
+      edge('x1', 'ca'), edge('x1', 'cb'), edge('cb', 'y1'),
+    ]);
+    const r = compile(s, ['x1', 'ca', 'cb', 'y1']);
+    const order = r.promptText.split('## Suggested order')[1].split('##')[0];
+    const pos = (id: string) => order.indexOf(shortId(id));
+    expect(pos('x1')).toBeLessThan(pos('ca'));
+    expect(pos('x1')).toBeLessThan(pos('cb'));
+    expect(pos('cb')).toBeLessThan(pos('y1'));
+    expect(order).toContain(`(after ${shortId('cb')})`); // Y names its blocker
+  });
+
+  it('priorities win over the derived order', () => {
+    const s = sheet([
+      { ...node({ id: 'x1', title: 'X', priority: 2 }) },
+      { ...node({ id: 'y1', title: 'Y', priority: 1 }) },
+    ], [edge('x1', 'y1')]); // topo would put X first; priority 1 = Y first
+    const r = compile(s, ['x1', 'y1']);
+    const order = r.promptText.split('## Suggested order')[1].split('##')[0];
+    expect(order.indexOf('y1')).toBeLessThan(order.indexOf('x1'));
+    expect(order).toContain('(priority 1)');
   });
 
   it('uses the template override from config', () => {

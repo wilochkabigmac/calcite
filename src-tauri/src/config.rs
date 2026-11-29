@@ -22,6 +22,9 @@ pub struct LlmPreset {
 pub struct ProjectRef {
     pub name: String,
     pub path: String,
+    // Present on refs written since Step 4: lets prompt-history entries
+    // click through to a project that is not currently open.
+    pub project_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

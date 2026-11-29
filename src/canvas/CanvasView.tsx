@@ -150,6 +150,10 @@ function CanvasInner() {
   // stamp it onto rendered nodes.
   const selectedIds = useStore((s) => s.selectedNodeIds);
   const setSelectedIds = useStore((s) => s.setSelectedNodes);
+  const historyFocus = useStore((s) => s.historyFocus);
+  const clearHistoryFocus = useStore((s) => s.clearHistoryFocus);
+  const viewHistoryPrompt = useStore((s) => s.viewHistoryPrompt);
+  const markHistoryTargetsDone = useStore((s) => s.markHistoryTargetsDone);
 
   // Stable RF node identities. RF v13 hides nodes (`visibility: hidden`)
   // until measured; handing it fresh objects on every store update resets
@@ -222,10 +226,19 @@ function CanvasInner() {
     // during that window fall through to the pane (the "vanishing node"
     // class of bugs in webviews).
     const internals = new Map(getNodes().map((n) => [n.id, n]));
+    // History focus (Step 4): targets get a strong ring, context a dim one.
+    const histFocus = useStore.getState().historyFocus;
+    const histTargetIds = new Set(histFocus?.entry.targetNodeIds ?? []);
+    const histContextIds = new Set(histFocus?.entry.contextNodeIds ?? []);
     const base = sheet.nodes.map((n) => {
       const sel = selectedIds.has(n.id);
+      const histClass = histTargetIds.has(n.id)
+        ? 'calcite-hist-target'
+        : histContextIds.has(n.id)
+          ? 'calcite-hist-context'
+          : '';
       const prev = cache.get(n.id);
-      if (prev && prev.data === n && prev.selected === sel) {
+      if (prev && prev.data === n && prev.selected === sel && prev.className === histClass) {
         nextCache.set(n.id, prev);
         return prev;
       }
@@ -233,6 +246,7 @@ function CanvasInner() {
       const rf: CalciteRFNode = {
         ...toRFNode(n),
         selected: sel,
+        ...(histClass ? { className: histClass } : {}),
         ...(measured
           ? { measured, width: measured.width, height: measured.height }
           : {}),
@@ -255,7 +269,7 @@ function CanvasInner() {
       });
     }
     return base;
-  }, [sheet, previewNode, selectedIds, getNodes]);
+  }, [sheet, previewNode, selectedIds, getNodes, historyFocus]);
 
   const rfEdges = useMemo<RFEdge[]>(
     () => (sheet ? sheet.edges.map((e) => ({ ...toRFEdge(e), selected: e.id === selectedEdgeId })) : []),
@@ -502,6 +516,7 @@ function CanvasInner() {
       if (target.closest('.calcite-context-menu')) return;
       if (target.closest('.calcite-node-gear')) return;
       if (target.closest('.calcite-settings-popover')) return;
+      if (target.closest('.calcite-hist-banner')) return;
 
       if (tool === 'select') {
         // Double-click detection (geometric, immune to RF's brief
@@ -847,6 +862,9 @@ function CanvasInner() {
     // suppressor, RF emits a select:false echo that wipes the marquee result.
     let suppressNextClick = false;
     const onClick = (e: MouseEvent) => {
+      const target = e.target as Element;
+      if (target.closest('.calcite-canvas-controls')) return;
+      if (target.closest('.calcite-hist-banner')) return;
       // Ctrl/meta+click multi-select is handled on mousedown (app-owned); RF's
       // click handler must not fire afterwards — its key tracking misses
       // held-modifier clicks in the webview, so it would re-select ONLY the
@@ -945,6 +963,45 @@ function CanvasInner() {
   const fitView = useCallback(() => {
     setViewport({ x: 0, y: 0, zoom: 1 }, { duration: 200 });
   }, [setViewport]);
+
+  // History focus (Step 4): center the viewport on the entry's surviving
+  // target nodes. A plain geometric fit — no RF fitView (it considers all
+  // nodes and the moment's measured sizes).
+  useEffect(() => {
+    if (!historyFocus || !sheet) return;
+    const ids = new Set(historyFocus.entry.targetNodeIds);
+    const existing = sheet.nodes.filter((n) => ids.has(n.id));
+    if (!existing.length) return;
+    let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+    for (const n of existing) {
+      x1 = Math.min(x1, n.position.x);
+      y1 = Math.min(y1, n.position.y);
+      x2 = Math.max(x2, n.position.x + n.size.w);
+      y2 = Math.max(y2, n.position.y + n.size.h);
+    }
+    const el = wrapperRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const pad = 80;
+    const zoom = Math.min(
+      1.5,
+      Math.max(
+        0.2,
+        Math.min(
+          (r.width - pad * 2) / (x2 - x1),
+          (r.height - pad * 2) / (y2 - y1),
+        ),
+      ),
+    );
+    setViewport(
+      {
+        x: r.width / 2 - ((x1 + x2) / 2) * zoom,
+        y: r.height / 2 - ((y1 + y2) / 2) * zoom,
+        zoom,
+      },
+      { duration: 300 },
+    );
+  }, [historyFocus, sheet, setViewport]);
 
   const zoomBy = useCallback(
     (factor: number) => {
@@ -1103,6 +1160,34 @@ function CanvasInner() {
         <button onClick={() => zoomBy(1 / 1.2)} title="Zoom out">−</button>
         <button onClick={fitView} title="Fit / reset view">::</button>
       </div>
+      {historyFocus && (
+        <div className="calcite-hist-banner" data-testid="hist-banner">
+          <span className="calcite-hist-banner-text">
+            Prompt from{' '}
+            {new Date(historyFocus.entry.createdAt).toLocaleString()}
+            {historyFocus.entry.comment.trim() ? ` — “${historyFocus.entry.comment.trim()}”` : ''}
+          </span>
+          {historyFocus.missing > 0 && (
+            <span className="calcite-hist-banner-missing" data-testid="hist-missing">
+              {historyFocus.missing} of {historyFocus.total} nodes missing
+            </span>
+          )}
+          <button
+            onClick={() => viewHistoryPrompt(historyFocus.entry)}
+            data-testid="hist-view-prompt"
+          >
+            View prompt
+          </button>
+          <button
+            onClick={() => void markHistoryTargetsDone()}
+            data-testid="hist-mark-done"
+            title="Flip all non-done targets to done (with hash snapshot)"
+          >
+            Mark targets done
+          </button>
+          <button className="calcite-hist-banner-close" onClick={clearHistoryFocus} aria-label="Dismiss">✕</button>
+        </div>
+      )}
     </div>
   );
 }

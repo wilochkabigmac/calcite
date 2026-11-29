@@ -133,7 +133,7 @@ export interface LlmPreset {
 export interface Config {
   schemaVersion: number;
   theme: Theme;
-  projects: { name: string; path: string }[];
+  projects: { name: string; path: string; projectId?: string }[];
   defaultRoot: string | null;
   activePresetId: string | null;
   promptTemplateOverride: string | null;

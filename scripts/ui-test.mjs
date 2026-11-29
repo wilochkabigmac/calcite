@@ -22,9 +22,18 @@ page.on('console', (m) => {
 });
 
 // Mock the Tauri IPC bridge so the frontend runs unmodified in a browser.
-await page.addInitScript(() => {
+        await page.addInitScript(() => {
   const sheets = {};
   const history = [];
+  // Pre-seeded prompt whose target nodes don't exist on any sheet — the
+  // history panel must degrade to a "nodes missing" banner, not crash.
+  history.push({
+    promptId: 'seed-missing', projectId: 'p1', sheetId: 'sheet-1',
+    createdAt: '2026-01-01T10:00:00Z', comment: 'seeded missing-nodes prompt',
+    targetNodeIds: ['deadbeef-0000-0000-0000-000000000001', 'deadbeef-0000-0000-0000-000000000002'],
+    contextNodeIds: [], excludedNodeIds: [], nodeSnapshots: {},
+    promptText: '# Seeded prompt text', presetId: null,
+  });
   const getSheet = (id) =>
     (sheets[id] ??= {
       schemaVersion: 1,
@@ -635,15 +644,70 @@ const stA = await page.locator('.react-flow__node').first().locator('.calcite-no
 const stB = await page.locator('.react-flow__node').nth(1).locator('.calcite-node-status').textContent();
 check('fresh-done target demoted: A stays done, B flips to prompted', stA === 'done' && stB === 'prompted', `A=${stA},B=${stB}`);
 const hist = await page.evaluate(() => window.__hist ?? []);
-check('history entry written', hist.length === 1, `n=${hist.length}`);
-if (hist.length === 1) {
+check('history entry written', hist.length === 2, `n=${hist.length}`); // seeded + generated
+const genEntry = hist[hist.length - 1];
+if (genEntry && genEntry.promptId !== 'seed-missing') {
   check('history entry: 1 target, 1 context (done demoted), snapshots hashed',
-    hist[0].targetNodeIds.length === 1 &&
-    hist[0].contextNodeIds.length === 1 &&
-    hist[0].promptText.includes('## Implement now') &&
-    hist[0].nodeSnapshots[hist[0].targetNodeIds[0]].contentHash.length === 64,
-    `targets=${hist[0].targetNodeIds.length} ctx=${hist[0].contextNodeIds.length}`);
+    genEntry.targetNodeIds.length === 1 &&
+    genEntry.contextNodeIds.length === 1 &&
+    genEntry.promptText.includes('## Implement now') &&
+    genEntry.nodeSnapshots[genEntry.targetNodeIds[0]].contentHash.length === 64,
+    `targets=${genEntry.targetNodeIds.length} ctx=${genEntry.contextNodeIds.length}`);
 }
+
+// ============ Step 4: history panel round-trip ============
+
+await page.getByRole('button', { name: 'Prompt History' }).click();
+await page.waitForTimeout(300);
+const histRows = await page.getByTestId('history-row').count();
+if (histRows !== 2) {
+  console.log('  (debug rows:', JSON.stringify(await page.getByTestId('history-row').allTextContents()), ')');
+  console.log('  (debug state:', JSON.stringify(await page.evaluate(() => window.__calciteStore.getState().history.map((h) => h.promptId))), ')');
+}
+check('history panel lists both entries (seeded + generated)', histRows === 2, `rows=${histRows}`);
+
+// Click-through on the real entry (identified by its comment).
+await page.locator('[data-testid="history-row"]', { hasText: 'Build the login flow' }).click();
+await page.waitForTimeout(700);
+check('click-through returns to the work view', await page.locator('.calcite-canvas').isVisible());
+check('history banner is shown', await page.getByTestId('hist-banner').isVisible());
+const histTargets = await page.locator('.react-flow__node.calcite-hist-target').count();
+const histContexts = await page.locator('.react-flow__node.calcite-hist-context').count();
+check('targets and context highlighted distinctly', histTargets === 1 && histContexts === 1, `t=${histTargets} c=${histContexts}`);
+check('no missing-nodes banner for intact entries', !(await page.getByTestId('hist-missing').isVisible().catch(() => false)));
+
+// "Mark targets done": B (prompted) flips to done with a hash snapshot.
+await page.getByTestId('hist-mark-done').click();
+await page.waitForTimeout(400);
+const doneStA = await page.locator('.react-flow__node').first().locator('.calcite-node-status').textContent();
+const doneStB = await page.locator('.react-flow__node').nth(1).locator('.calcite-node-status').textContent();
+check('mark targets done flips non-done targets', doneStA === 'done' && doneStB === 'done', `A=${doneStA},B=${doneStB}`);
+
+// View prompt from the banner, then back to the focused canvas.
+await page.getByTestId('hist-view-prompt').click();
+await page.waitForTimeout(300);
+check('banner opens the prompt text', await page.locator('[data-testid="prompt-view"]').isVisible());
+const rePrompt = await page.getByTestId('prompt-text').textContent();
+check('re-viewed prompt text matches the entry', rePrompt.includes('Build the login flow') && rePrompt.includes('## Suggested order'));
+await page.getByTestId('prompt-back').click();
+await page.waitForTimeout(300);
+check('back returns to the focused canvas', await page.getByTestId('hist-banner').isVisible());
+
+// Dismiss clears the highlight.
+await page.locator('.calcite-hist-banner-close').click();
+await page.waitForTimeout(300);
+check('dismiss clears highlights',
+  (await page.locator('.calcite-hist-target, .calcite-hist-context').count()) === 0 &&
+  !(await page.getByTestId('hist-banner').isVisible()));
+
+// The seeded entry has no surviving nodes → missing banner, prompt still viewable.
+await page.getByRole('button', { name: 'Prompt History' }).click();
+await page.waitForTimeout(300);
+await page.locator('[data-testid="history-row"]', { hasText: 'seeded missing-nodes prompt' }).click();
+await page.waitForTimeout(700);
+const missingText = await page.getByTestId('hist-missing').textContent().catch(() => '');
+check('missing nodes banner with counts', (missingText ?? '').includes('2 of 2 nodes missing'), missingText ?? '(none)');
+check('prompt still viewable when nodes are missing', await page.getByTestId('hist-view-prompt').isEnabled());
 
 const failed = results.filter((r) => !r.ok).length;
 await browser.close();

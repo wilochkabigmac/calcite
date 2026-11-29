@@ -291,9 +291,49 @@ export function compilePrompt(input: CompileInput): CompileResult {
     : '(none)';
 
   const withPriority = targets.filter((n) => n.priority != null).sort((a, b) => (a.priority! - b.priority!));
+  // Suggested order: priorities win. Without any, derive a deterministic
+  // build order from the dependency edges among the targets (source =
+  // prerequisite comes first; Kahn's algorithm, ties in selection order;
+  // cycle members appended after, in selection order — cycles warn already).
+  const targetIdx = new Map(targets.map((n, i) => [n.id, i] as const));
+  const indeg = new Map<string, number>(targets.map((n) => [n.id, 0]));
+  const dependents = new Map<string, string[]>(targets.map((n) => [n.id, []]));
+  for (const e of relevantEdges) {
+    if (e.edgeType !== 'depends-on' && e.edgeType !== 'blocks') continue;
+    if (!targetIdx.has(e.source) || !targetIdx.has(e.target) || e.source === e.target) continue;
+    // Already counted this dependency pair?
+    if (!(dependents.get(e.source) ?? []).includes(e.target)) {
+      dependents.get(e.source)!.push(e.target);
+      indeg.set(e.target, (indeg.get(e.target) ?? 0) + 1);
+    }
+  }
+  const ready = targets.filter((n) => (indeg.get(n.id) ?? 0) === 0).map((n) => n.id);
+  const order: string[] = [];
+  while (ready.length) {
+    ready.sort((a, b) => targetIdx.get(a)! - targetIdx.get(b)!);
+    const id = ready.shift()!;
+    order.push(id);
+    for (const d of dependents.get(id) ?? []) {
+      indeg.set(d, (indeg.get(d) ?? 1) - 1);
+      if ((indeg.get(d) ?? 0) === 0) ready.push(d);
+    }
+  }
+  for (const n of targets) if (!order.includes(n.id)) order.push(n.id); // cycle members
+  const hasTargetDeps = relevantEdges.some(
+    (e) => (e.edgeType === 'depends-on' || e.edgeType === 'blocks') &&
+      targetIdx.has(e.source) && targetIdx.has(e.target) && e.source !== e.target,
+  );
   const suggestedOrderBlock = withPriority.length
     ? withPriority.map((n, i) => `${i + 1}. ${shortId(n.id)} "${n.title}" (priority ${n.priority})`).join('\n')
-    : '';
+    : hasTargetDeps
+      ? order.map((id, i) => {
+          const n = byId.get(id)!;
+          const prereqs = relevantEdges
+            .filter((e) => e.target === id && (e.edgeType === 'depends-on' || e.edgeType === 'blocks') && targetIdx.has(e.source))
+            .map((e) => shortId(e.source));
+          return `${i + 1}. ${shortId(id)} "${n.title}"${prereqs.length ? ` (after ${prereqs.join(', ')})` : ''}`;
+        }).join('\n')
+      : '';
 
   const assets = targets.flatMap((n) =>
     n.attachments.map((a) => `- ${attachmentName(a)} (${a.originPath ?? a.originUrl ?? a.assetFile ?? a.path ?? a.url ?? 'no origin'})`),
@@ -305,7 +345,7 @@ export function compilePrompt(input: CompileInput): CompileResult {
     .replace('{implement}', implementBlock)
     .replace('{context}', contextBlock)
     .replace('{relationships}', relationshipsBlock)
-    .replace('{suggestedOrder}', suggestedOrderBlock || '(no priorities set)')
+    .replace('{suggestedOrder}', suggestedOrderBlock || '(no priorities or dependencies)')
     .replace('{assets}', assetsBlock);
 
   if (cycles.length) {
