@@ -771,6 +771,12 @@ button.danger {
   will-change: transform;
 }
 
+.react-flow__node.calcite-resizing {
+  /* Same promotion during our outline-resize gesture (size changes repaint
+     the ring every frame). */
+  will-change: transform;
+}
+
 /* Selection highlight (RF's defaults only style its built-in node types). */
 .react-flow__node.selected .calcite-node {
   border-color: var(--accent);
@@ -1107,4 +1113,177 @@ button.danger {
 /* Edge panel: narrower than the old inspector. */
 .calcite-edge-panel {
   width: 230px;
+}
+
+/* ---------- review dialog + prompt view (Step 3) ---------- */
+
+.calcite-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgb(0 0 0 / 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.calcite-review-dialog {
+  width: 560px;
+  max-width: calc(100vw - 48px);
+  max-height: calc(100vh - 80px);
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 16px 48px rgb(0 0 0 / 0.5);
+}
+
+.calcite-review-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--panel-border);
+  font-weight: 600;
+}
+
+.calcite-review-count {
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.calcite-review-body {
+  padding: 12px 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.calcite-review-nodes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.calcite-review-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--bg);
+  border-radius: 7px;
+  padding: 5px 8px;
+}
+
+.calcite-review-row select {
+  margin-left: auto;
+  padding: 2px 6px;
+  font-size: 12px;
+}
+
+.calcite-review-row.group-implement {
+  border-left: 3px solid var(--status-ready);
+}
+
+.calcite-review-row.group-context {
+  border-left: 3px solid var(--status-draft);
+}
+
+.calcite-review-row.group-exclude {
+  border-left: 3px solid var(--danger);
+  opacity: 0.55;
+}
+
+.calcite-review-id {
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--text-dim);
+  flex-shrink: 0;
+}
+
+.calcite-review-title {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.calcite-review-status {
+  font-size: 10px;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.calcite-review-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--panel-border);
+}
+
+/* ---------- prompt view ---------- */
+
+.calcite-prompt-view {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 16px 20px;
+  gap: 10px;
+}
+
+.calcite-prompt-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.calcite-prompt-title {
+  font-weight: 600;
+  font-size: 16px;
+}
+
+.calcite-prompt-meta {
+  color: var(--text-dim);
+  font-size: 13px;
+}
+
+.calcite-prompt-header-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+}
+
+.calcite-prompt-warnings {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.calcite-prompt-warning {
+  background: color-mix(in srgb, var(--status-prompted) 15%, transparent);
+  border: 1px solid var(--status-prompted);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.calcite-prompt-text {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  padding: 14px 16px;
+  font-family: ui-monospace, 'Cascadia Code', Menlo, monospace;
+  font-size: 12.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  margin: 0;
 }

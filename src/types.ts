@@ -75,6 +75,21 @@ export interface Viewport {
   zoom: number;
 }
 
+// Prompt history entry (PLAN.md §history/<promptId>.json).
+export interface PromptEntry {
+  promptId: string;
+  projectId: string;
+  sheetId: string;
+  createdAt: string;
+  comment: string;
+  targetNodeIds: string[];
+  contextNodeIds: string[];
+  excludedNodeIds: string[];
+  nodeSnapshots: Record<string, { title: string; contentHash: string }>;
+  promptText: string;
+  presetId: string | null;
+}
+
 export interface SheetFile {
   schemaVersion: number;
   sheetId: string;
@@ -131,6 +146,17 @@ export const contentHashOf = (content: string): string => sha256(content);
 // hash stamp vs current content.
 export function isStale(node: CalciteNode): boolean {
   return node.statusHash !== null && sha256(node.content) !== node.statusHash;
+}
+
+// Display name for an attachment (schema has no explicit name field).
+export function attachmentName(a: { path?: string; url?: string; assetFile?: string }): string {
+  if (a.path) return a.path.split(/[\\/]/).pop() ?? a.path;
+  if (a.assetFile) return a.assetFile;
+  if (a.url) {
+    try { return new URL(a.url).pathname.split('/').filter(Boolean).pop() ?? a.url; }
+    catch { return a.url; }
+  }
+  return '(unnamed attachment)';
 }
 
 export function newCalciteNode(

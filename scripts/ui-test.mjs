@@ -24,6 +24,7 @@ page.on('console', (m) => {
 // Mock the Tauri IPC bridge so the frontend runs unmodified in a browser.
 await page.addInitScript(() => {
   const sheets = {};
+  const history = [];
   const getSheet = (id) =>
     (sheets[id] ??= {
       schemaVersion: 1,
@@ -68,6 +69,12 @@ await page.addInitScript(() => {
         case 'save_manifest':
         case 'save_sheet':
           return null;
+        case 'save_history':
+          history.push(args.entry);
+          window.__hist = history;
+          return null;
+        case 'list_history':
+          return history;
         case 'load_sheet':
           return getSheet(args.sheetId);
         default:
@@ -572,6 +579,71 @@ await page.keyboard.press('Control+d');
 await page.waitForTimeout(200);
 const stKbd = await page.locator('.react-flow__node').first().locator('.calcite-node-status').textContent();
 check('Ctrl+D marks selection done', stKbd === 'done', `status=${stKbd}`);
+
+// ============ Step 3: prompt compiler flow ============
+
+// A fresh selection of the two nodes → Ctrl+Enter opens the review dialog.
+await page.keyboard.press('Escape'); // clear selection + any popover
+await page.getByRole('button', { name: 'Cursor', exact: true }).click();
+await page.evaluate(() => document.activeElement?.blur?.()); // keybinds need focus off inputs
+await page.waitForTimeout(150);
+const nbA = await page.locator('.react-flow__node').first().boundingBox();
+const nbB = await page.locator('.react-flow__node').nth(1).boundingBox();
+await page.mouse.click(nbA.x + nbA.width / 2, nbA.y + nbA.height / 2);
+await page.waitForTimeout(100);
+const focusInfo = await page.evaluate(() => ({
+  active: document.activeElement?.tagName,
+  cls: document.activeElement?.className?.toString().slice(0, 60),
+}));
+console.log('  (focus after node click:', JSON.stringify(focusInfo), ')');
+// Playwright's mouse `modifiers` option doesn't reliably reach the page's
+// events here — hold Control with explicit key events instead.
+await page.keyboard.down('Control');
+await page.waitForTimeout(60);
+await page.mouse.click(nbB.x + nbB.width / 2, nbB.y + nbB.height / 2);
+await page.keyboard.up('Control');
+await page.waitForTimeout(200);
+const selCount = await page.evaluate(() => window.__calciteStore.getState().selectedNodeIds.size);
+check('ctrl-click adds to the selection', selCount === 2, `selected=${selCount}`);
+await page.evaluate(() => document.activeElement?.blur?.());
+await page.keyboard.press('Control+Enter');
+await page.waitForTimeout(300);
+const reviewVisible = await page.locator('[data-testid="review-dialog"]').isVisible();
+if (!reviewVisible) {
+  const dbg = await page.evaluate(() => ({
+    reviewOpen: window.__calciteStore.getState().reviewOpen,
+    active: document.activeElement?.tagName,
+    sel: window.__calciteStore.getState().selectedNodeIds.size,
+  }));
+  console.log('  (debug:', JSON.stringify(dbg), ')');
+}
+check('Ctrl+Enter opens the review dialog', reviewVisible);
+await page.getByTestId('review-comment').fill('Build the login flow');
+await page.getByTestId('review-generate').click();
+await page.waitForTimeout(500);
+check('generate opens the prompt view', await page.locator('[data-testid="prompt-view"]').isVisible());
+const promptText = await page.getByTestId('prompt-text').textContent();
+check('prompt contains the intent and Implement section', promptText.includes('Build the login flow') && promptText.includes('## Implement now'));
+check('prompt lists both nodes', (promptText.match(/- \[N/g) ?? []).length >= 2, `refs=${(promptText.match(/- \[N/g) ?? []).length}`);
+// Node A is still 'done' (fresh hash) from the Ctrl+D test — the compiler
+// must demote it to context and warn; only node B becomes a target.
+const warnText = await page.locator('[data-testid="prompt-warnings"]').textContent().catch(() => '');
+check('demotion warning shown in prompt view', (warnText ?? '').includes('demoted to existing context'), (warnText ?? '').slice(0, 60));
+await page.getByTestId('prompt-back').click();
+await page.waitForTimeout(300);
+const stA = await page.locator('.react-flow__node').first().locator('.calcite-node-status').textContent();
+const stB = await page.locator('.react-flow__node').nth(1).locator('.calcite-node-status').textContent();
+check('fresh-done target demoted: A stays done, B flips to prompted', stA === 'done' && stB === 'prompted', `A=${stA},B=${stB}`);
+const hist = await page.evaluate(() => window.__hist ?? []);
+check('history entry written', hist.length === 1, `n=${hist.length}`);
+if (hist.length === 1) {
+  check('history entry: 1 target, 1 context (done demoted), snapshots hashed',
+    hist[0].targetNodeIds.length === 1 &&
+    hist[0].contextNodeIds.length === 1 &&
+    hist[0].promptText.includes('## Implement now') &&
+    hist[0].nodeSnapshots[hist[0].targetNodeIds[0]].contentHash.length === 64,
+    `targets=${hist[0].targetNodeIds.length} ctx=${hist[0].contextNodeIds.length}`);
+}
 
 const failed = results.filter((r) => !r.ok).length;
 await browser.close();

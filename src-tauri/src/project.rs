@@ -46,6 +46,9 @@ impl OpenProject {
     pub fn sheet_path(&self, sheet_id: &str) -> std::path::PathBuf {
         self.root.join("sheets").join(format!("{sheet_id}.json"))
     }
+    pub fn history_path(&self, prompt_id: &str) -> std::path::PathBuf {
+        self.root.join("history").join(format!("{prompt_id}.json"))
+    }
 }
 
 pub fn now_iso() -> String {

@@ -132,6 +132,7 @@ function CanvasInner() {
   const deleteNodes = useStore((s) => s.deleteNodes);
   const undo = useStore((s) => s.undo);
   const redo = useStore((s) => s.redo);
+  const openReview = useStore((s) => s.openReview);
 
   const { screenToFlowPosition, setViewport, getViewport, getNodes } = useReactFlow();
 
@@ -202,6 +203,7 @@ function CanvasInner() {
         setContextMenu(null);
         setSettingsFor(null);
         stopEditing();
+        document.querySelector('.react-flow__node.calcite-resizing')?.classList.remove('calcite-resizing');
         setSelectedNodes(new Set());
         setSelectedEdge(null);
       }
@@ -534,6 +536,9 @@ function CanvasInner() {
           if (handle) {
             e.preventDefault();
             e.stopPropagation();
+            // Layer promotion during resize: without it, WebKitGTK leaves
+            // paint trails of the selection ring while the size changes.
+            hit.el.classList.add('calcite-resizing');
             const node = useStore.getState().sheets[useStore.getState().activeSheetId!]?.nodes.find((n) => n.id === hit.id);
             if (!node) return;
             gestureRef.current = {
@@ -557,9 +562,22 @@ function CanvasInner() {
             return;
           }
         }
-        // Pressing on a node lets RF handle click-select/drag; empty canvas
-        // starts the app-owned marquee.
-        if (nodeAtPoint(e.clientX, e.clientY)) return;
+        // Pressing on a node: ctrl/meta+click toggles multi-select (app-owned:
+        // RF's multiSelectionKeyCode tracking misses held-modifier clicks in
+        // the webview); plain press lets RF handle click-select/drag; empty
+        // canvas starts the app-owned marquee.
+        const hitNode = nodeAtPoint(e.clientX, e.clientY);
+        if (hitNode) {
+          if (e.ctrlKey || e.metaKey) {
+            e.preventDefault();
+            e.stopPropagation();
+            const next = new Set(useStore.getState().selectedNodeIds);
+            if (next.has(hitNode)) next.delete(hitNode);
+            else next.add(hitNode);
+            setSelectedNodes(next);
+          }
+          return;
+        }
         e.preventDefault();
         e.stopPropagation();
         const r = el.getBoundingClientRect();
@@ -775,6 +793,9 @@ function CanvasInner() {
 
       // Node resizing: size was already committed live; nothing else to do.
       if (g.resized) {
+        document
+          .querySelector(`.react-flow__node[data-id="${g.resized.id}"]`)
+          ?.classList.remove('calcite-resizing');
         g.resized = null;
         return;
       }
@@ -826,6 +847,15 @@ function CanvasInner() {
     // suppressor, RF emits a select:false echo that wipes the marquee result.
     let suppressNextClick = false;
     const onClick = (e: MouseEvent) => {
+      // Ctrl/meta+click multi-select is handled on mousedown (app-owned); RF's
+      // click handler must not fire afterwards — its key tracking misses
+      // held-modifier clicks in the webview, so it would re-select ONLY the
+      // clicked node and wipe the toggle.
+      if ((e.ctrlKey || e.metaKey) && nodeAtPoint(e.clientX, e.clientY)) {
+        e.stopPropagation();
+        e.preventDefault();
+        return;
+      }
       if (!suppressNextClick) return;
       suppressNextClick = false;
       e.stopPropagation();
@@ -897,6 +927,9 @@ function CanvasInner() {
       if (key === 'd') {
         e.preventDefault();
         if (selectedNodeIds.size) markDone([...selectedNodeIds]);
+      } else if (key === 'enter') {
+        e.preventDefault();
+        if (selectedNodeIds.size) openReview();
       } else if (key === 'z' && !e.shiftKey) {
         e.preventDefault();
         void undo();
@@ -907,7 +940,7 @@ function CanvasInner() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selectedNodeIds, markDone, undo, redo]);
+  }, [selectedNodeIds, markDone, undo, redo, openReview]);
 
   const fitView = useCallback(() => {
     setViewport({ x: 0, y: 0, zoom: 1 }, { duration: 200 });
@@ -975,6 +1008,7 @@ function CanvasInner() {
         minZoom={0.1}
         maxZoom={4}
         deleteKeyCode={['Delete']}
+        multiSelectionKeyCode={['Control']}
         connectionLineStyle={{ stroke: 'var(--accent)', strokeWidth: 2 }}
       >
         <Background variant={BackgroundVariant.Dots} gap={24} size={1} />

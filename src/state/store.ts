@@ -13,7 +13,9 @@ import type {
   Theme,
 } from '../types';
 import { contentHashOf, uuid } from '../types';
+import type { PromptEntry } from '../types';
 import { api } from '../io/api';
+import { compilePrompt, type CompileResult } from '../compiler/compilePrompt';
 
 // Zustand store: app shell state (PLAN.md §7 src/state).
 // Sheets are cached in memory after first open; edits mark them dirty and a
@@ -21,7 +23,7 @@ import { api } from '../io/api';
 
 const SAVE_DEBOUNCE_MS = 400;
 
-export type View = 'work' | 'projects' | 'history' | 'settings';
+export type View = 'work' | 'projects' | 'history' | 'settings' | 'prompt';
 export type Tool = 'select' | 'hand' | 'node' | 'arrow';
 
 export interface NodeToolDefaults {
@@ -54,10 +56,22 @@ interface CalciteState {
   // creation starts it; Enter/Escape/outside click ends it.
   editingNode: { id: string; field: 'title' | 'content'; nonce: number } | null;
 
+  // Prompt flow (Step 3): review dialog + compiled prompt view.
+  reviewOpen: boolean;
+  promptResult: CompileResult | null;
+
   setSelectedNodes: (ids: Set<string>) => void;
   setSelectedEdge: (id: string | null) => void;
   startEditing: (id: string, field?: 'title' | 'content') => void;
   stopEditing: () => void;
+
+  openReview: () => void;
+  closeReview: () => void;
+  closePrompt: () => void;
+  generatePrompt: (
+    comment: string,
+    groups: { implement: string[]; contextOnly: string[]; excluded: string[] },
+  ) => Promise<void>;
 
   setView: (view: View) => void;
   setTool: (tool: Tool) => void;
@@ -158,11 +172,88 @@ export const useStore = create<CalciteState>((set, get) => ({
   selectedEdgeId: null,
   editingNode: null,
 
+  reviewOpen: false,
+  promptResult: null,
+
   setSelectedNodes: (ids) => set({ selectedNodeIds: ids, selectedEdgeId: null }),
   setSelectedEdge: (id) => set({ selectedEdgeId: id, selectedNodeIds: new Set() }),
   startEditing: (id, field = 'title') =>
     set((s) => ({ editingNode: { id, field, nonce: (s.editingNode?.nonce ?? 0) + 1 } })),
   stopEditing: () => set({ editingNode: null }),
+
+  openReview: () => set({ reviewOpen: true }),
+  closeReview: () => set({ reviewOpen: false }),
+  closePrompt: () => set({ view: 'work', promptResult: null }),
+
+  generatePrompt: async (comment, groups) => {
+    const st = get();
+    if (!st.current || !st.activeSheetId) return;
+    const sheet = st.sheets[st.activeSheetId];
+    // Prior prompts of this project (for duplicate-coverage warnings).
+    let priorPrompts: PromptEntry[] = [];
+    try {
+      const all = (await api.listHistory()) as PromptEntry[];
+      priorPrompts = all.filter((p) => p.projectId === st.current!.manifest.projectId);
+    } catch { /* history is optional for compiling */ }
+
+    const result = compilePrompt({
+      selection: [...st.selectedNodeIds],
+      sheet,
+      allSheets: st.sheets,
+      project: st.current,
+      config: st.config,
+      comment,
+      excluded: groups.excluded,
+      implement: groups.implement,
+      contextOnly: groups.contextOnly,
+      priorPrompts,
+    });
+    if (!result.targets.length) {
+      set({ error: 'No nodes to implement — check the review groups.' });
+      return;
+    }
+
+    // History entry BEFORE the flip (records exactly what was sent).
+    const targetIds = result.targets.map((t) => t.id);
+    const contextIds = result.contexts.map((c) => c.node.id);
+    const entry: PromptEntry = {
+      promptId: uuid(),
+      projectId: st.current.manifest.projectId,
+      sheetId: st.activeSheetId,
+      createdAt: new Date().toISOString(),
+      comment,
+      targetNodeIds: targetIds,
+      contextNodeIds: contextIds,
+      excludedNodeIds: groups.excluded,
+      nodeSnapshots: Object.fromEntries(
+        [...targetIds, ...contextIds].map((id) => {
+          const n = sheet.nodes.find((m) => m.id === id);
+          return [id, { title: n?.title ?? '', contentHash: n ? contentHashOf(n.content) : '' }];
+        }),
+      ),
+      promptText: result.promptText,
+      presetId: null,
+    };
+
+    set({ promptResult: result, view: 'prompt', reviewOpen: false });
+
+    // Flip targets → prompted with a hash snapshot; persist.
+    st.updateSheet(st.activeSheetId, (draft) => ({
+      ...draft,
+      nodes: draft.nodes.map((n) =>
+        targetIds.includes(n.id)
+          ? { ...n, status: 'prompted' as const, statusHash: contentHashOf(n.content), updatedAt: new Date().toISOString() }
+          : n,
+      ),
+    }));
+    await get().flushSheet(st.activeSheetId);
+
+    try {
+      await api.saveHistory(entry.promptId, entry);
+    } catch (e) {
+      set({ error: String(e) });
+    }
+  },
 
   setView: (view) => set({ view }),
   setTool: (tool) => set({ tool }),

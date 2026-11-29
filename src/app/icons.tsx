@@ -137,6 +137,17 @@ export function ChevronDownIcon() {
 
 // ----- shape / path dropdown icons (icon-only dropdowns, PLAN.md §R) -----
 
+export function PromptIcon() {
+  // Document-with-sparkle style: compiled prompt / task list.
+  return (
+    <ShapeSvg>
+      <path d="M6 3h9l4 4v14H6z" />
+      <path d="M15 3v4h4" />
+      <path d="M9 12h7M9 16h5" />
+    </ShapeSvg>
+  );
+}
+
 function ShapeSvg({ children }: { children: React.ReactNode }) {
   return (
     <svg

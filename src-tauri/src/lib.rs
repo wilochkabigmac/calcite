@@ -26,6 +26,8 @@ pub fn run() {
             commands::save_manifest,
             commands::load_sheet,
             commands::save_sheet,
+            commands::save_history,
+            commands::list_history,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

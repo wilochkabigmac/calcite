@@ -210,6 +210,47 @@ pub fn save_sheet(state: State<AppState>, sheet_id: String, sheet: Value) -> App
     )
 }
 
+// ---------- prompt history (Step 3 / Step 4) ----------
+
+#[tauri::command]
+pub fn save_history(
+    state: State<AppState>,
+    entry: Value,
+    prompt_id: String,
+) -> AppResult<()> {
+    let session = require_session(&state)?;
+    let path = session.history_path(&prompt_id);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    atomic_write(&path, &serde_json::to_string_pretty(&entry)?)
+}
+
+#[tauri::command]
+pub fn list_history(state: State<AppState>) -> AppResult<Vec<Value>> {
+    let session = require_session(&state)?;
+    let dir = session.root.join("history");
+    let mut entries = Vec::new();
+    if let Ok(read) = std::fs::read_dir(&dir) {
+        for e in read.flatten() {
+            let path = e.path();
+            if path.extension().and_then(|x| x.to_str()) == Some("json") {
+                if let Ok(text) = std::fs::read_to_string(&path) {
+                    if let Ok(v) = serde_json::from_str::<Value>(&text) {
+                        entries.push(v);
+                    }
+                }
+            }
+        }
+    }
+    entries.sort_by(|a, b| {
+        let ka = a.get("createdAt").and_then(|v| v.as_str()).unwrap_or("");
+        let kb = b.get("createdAt").and_then(|v| v.as_str()).unwrap_or("");
+        kb.cmp(ka) // newest first
+    });
+    Ok(entries)
+}
+
 // ---------- uuid ----------
 
 /// UUID v4 via the `uuid` crate (OS RNG, works on Linux and Windows).

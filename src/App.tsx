@@ -10,6 +10,8 @@ import { ProjectsView } from './app/ProjectsView';
 import { HistoryView } from './app/HistoryView';
 import { SettingsView } from './app/SettingsView';
 import { CanvasView } from './canvas/CanvasView';
+import { ReviewDialog } from './prompt/ReviewDialog';
+import { PromptView } from './prompt/PromptView';
 
 export default function App() {
   const ready = useStore((s) => s.ready);
@@ -18,6 +20,7 @@ export default function App() {
   const config = useStore((s) => s.config);
   const current = useStore((s) => s.current);
   const view = useStore((s) => s.view);
+  const reviewOpen = useStore((s) => s.reviewOpen);
   const init = useStore((s) => s.init);
 
   useEffect(() => {
@@ -38,6 +41,7 @@ export default function App() {
             {view === 'projects' && <ProjectsView />}
             {view === 'history' && <HistoryView />}
             {view === 'settings' && <SettingsView />}
+            {view === 'prompt' && <PromptView />}
             {view === 'work' && (
               current ? (
                 <div className="calcite-work">
@@ -58,6 +62,7 @@ export default function App() {
                 </div>
               )
             )}
+            {reviewOpen && <ReviewDialog />}
           </main>
           {error && (
             <div className="calcite-error-bar" onClick={() => setError(null)}>

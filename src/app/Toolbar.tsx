@@ -14,6 +14,7 @@ import {
   PathCurvedIcon,
   PathStepIcon,
   PathStraightIcon,
+  PromptIcon,
   ShapeCircleIcon,
   ShapeDiamondIcon,
   ShapeRectIcon,
@@ -66,6 +67,8 @@ export function Toolbar() {
   const setNodeTool = useStore((s) => s.setNodeTool);
   const arrowTool = useStore((s) => s.arrowTool);
   const setArrowTool = useStore((s) => s.setArrowTool);
+  const selectedNodeIds = useStore((s) => s.selectedNodeIds);
+  const openReview = useStore((s) => s.openReview);
 
   const shapeMenu = usePopover();
   const pathMenu = usePopover();
@@ -184,6 +187,19 @@ export function Toolbar() {
           </div>
         )}
       </div>
+
+      <div className="calcite-toolbar-sep" />
+
+      <button
+        className={`calcite-tool-btn ${selectedNodeIds.size ? '' : 'disabled'}`}
+        disabled={!selectedNodeIds.size}
+        onClick={() => openReview()}
+        title="Compile prompt from the selection (Ctrl+Enter)"
+        aria-label="Compile prompt"
+        data-testid="compile-btn"
+      >
+        <PromptIcon />
+      </button>
 
       <div className="calcite-toolbar-sep" />
 

@@ -44,4 +44,7 @@ export const api = {
     normalizeSheet(await invoke<SheetFile>('load_sheet', { sheetId })),
   saveSheet: (sheetId: string, sheet: SheetFile) =>
     invoke<void>('save_sheet', { sheetId, sheet }),
+  saveHistory: (promptId: string, entry: unknown) =>
+    invoke<void>('save_history', { promptId, entry }),
+  listHistory: () => invoke<unknown[]>('list_history'),
 };
