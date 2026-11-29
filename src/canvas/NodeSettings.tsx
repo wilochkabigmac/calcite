@@ -1,6 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../state/store';
-import { isStale, type CalciteNode, type CalciteNodeType, type NodeShape, type NodeStatus } from '../types';
+import { attachmentName, isStale, type CalciteNode, type CalciteNodeType, type NodeShape, type NodeStatus, type Attachment } from '../types';
+import { api } from '../io/api';
+import { attachmentFromFilePath, attachmentFromUrl, kindForFile, pickFilePath } from '../io/attachments';
 // Per-node settings popover (PLAN.md §R Editing): opened from the gear that
 // appears beside the hovered node. Holds the node's non-text fields (title/
 // content are edited INLINE in the node). Bottom row packs the actions as
@@ -21,6 +23,140 @@ const GearIcon = () => (
 );
 
 export { GearIcon };
+
+// Attachments section (PLAN.md Step 5): every attachment row shows a state
+// chip (linked-path | linked-url | asset | broken) plus actions — Copy into
+// project (localize/download), Reveal, open, Relink (broken/path), Remove.
+// New files via the dialog picker; URLs via a small input.
+function AttachmentsSection({ node }: { node: CalciteNode }) {
+  const updateNode = useStore((s) => s.updateNode);
+  const currentPath = useStore((s) => s.current?.path ?? '');
+  const setError = useStore((s) => s.setError);
+  const [urlInput, setUrlInput] = useState('');
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const setAttachments = (atts: Attachment[]) => updateNode(node.id, { attachments: atts });
+
+  const addFile = async () => {
+    const path = await pickFilePath();
+    if (path) setAttachments([...node.attachments, attachmentFromFilePath(path)]);
+  };
+
+  const addUrl = () => {
+    const url = urlInput.trim();
+    if (!url) return;
+    if (!/^https?:\/\//i.test(url)) {
+      setError('URL attachments must start with http:// or https://');
+      return;
+    }
+    setAttachments([...node.attachments, attachmentFromUrl(url)]);
+    setUrlInput('');
+  };
+
+  const replaceAttachment = async (att: Attachment, patch: Partial<Attachment>) => {
+    setAttachments(node.attachments.map((a) => (a.id === att.id ? { ...a, ...patch } : a)));
+  };
+
+  // "Copy into project": fs-copy (path source) or download (url source) into
+  // assets/, then the attachment becomes a self-contained asset.
+  const localize = async (att: Attachment) => {
+    setBusyId(att.id);
+    try {
+      const updated = att.source === 'path'
+        ? await api.localizeAttachment(att)
+        : await api.downloadAttachment(att);
+      await replaceAttachment(att, updated as Partial<Attachment>);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const reveal = (att: Attachment) => {
+    const p = att.source === 'asset'
+      ? `${currentPath}/assets/${att.assetFile}`
+      : att.path ?? att.url ?? '';
+    if (p) void api.revealInFileManager(p).catch((e) => setError(String(e)));
+  };
+
+  const relink = async (att: Attachment) => {
+    const path = await pickFilePath();
+    if (path) {
+      await replaceAttachment(att, {
+        path,
+        source: 'path',
+        kind: kindForFile(path.split(/[\\/]/).pop() ?? ''),
+        state: 'linked-path',
+        originPath: path,
+      });
+    }
+  };
+
+  return (
+    <div className="calcite-label calcite-att-section">
+      Attachments
+      {node.attachments.length === 0 && (
+        <div className="calcite-att-empty">none yet</div>
+      )}
+      {node.attachments.map((att) => (
+        <div key={att.id} className={`calcite-att-row state-${att.state}`} data-testid="att-row">
+          <span className="calcite-att-name" title={attachmentName(att)}>
+            📎 {attachmentName(att)}
+          </span>
+          <span className={`calcite-att-state state-${att.state}`} data-testid="att-state">{att.state}</span>
+          <span className="calcite-att-actions">
+            {att.state !== 'asset' && att.state !== 'broken' && (
+              <button
+                className="small"
+                disabled={busyId === att.id}
+                title={att.source === 'path' ? 'Copy the file into the project (assets/)' : 'Download into the project (assets/)'}
+                onClick={() => void localize(att)}
+              >
+                {busyId === att.id ? '…' : 'Copy in'}
+              </button>
+            )}
+            {(att.state === 'broken' || att.source === 'path') && (
+              <button className="small" title="Point at a file again" onClick={() => void relink(att)}>
+                Relink
+              </button>
+            )}
+            {att.state === 'broken' && att.source === 'url' && (
+              <button className="small" title="Retry download" onClick={() => void localize(att)}>
+                Retry
+              </button>
+            )}
+            <button className="small ghost" title="Reveal in file manager" onClick={() => reveal(att)}>
+              Reveal
+            </button>
+            <button
+              className="small ghost"
+              title="Remove attachment"
+              aria-label={`Remove ${attachmentName(att)}`}
+              onClick={() => setAttachments(node.attachments.filter((a) => a.id !== att.id))}
+            >
+              ×
+            </button>
+          </span>
+        </div>
+      ))}
+      <div className="calcite-att-add">
+        <button className="small" data-testid="att-add-file" onClick={() => void addFile()}>
+          Add file…
+        </button>
+        <input
+          className="calcite-att-url"
+          placeholder="https://… (Enter)"
+          value={urlInput}
+          onChange={(e) => setUrlInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') addUrl();
+          }}
+        />
+      </div>
+    </div>
+  );
+}
 
 const CheckIcon = () => (
   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
@@ -160,6 +296,8 @@ export function NodeSettings({
           />
         </div>
       )}
+
+      <AttachmentsSection node={node} />
 
       <div className="calcite-settings-actions">
         <button

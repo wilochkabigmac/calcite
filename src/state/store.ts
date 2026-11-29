@@ -12,7 +12,7 @@ import type {
   SheetFile,
   Theme,
 } from '../types';
-import { contentHashOf, uuid } from '../types';
+import { contentHashOf, newCalciteNode, uuid } from '../types';
 import type { PromptEntry } from '../types';
 import { api } from '../io/api';
 import { compilePrompt, type CompileResult } from '../compiler/compilePrompt';
@@ -115,6 +115,8 @@ interface CalciteState {
   updateNode: (id: string, patch: Partial<CalciteNode>) => void;
   setStatus: (ids: string[], status: NodeStatus) => void;
   markDone: (ids: string[]) => void;
+  /** Drag-drop / picker: create a media node carrying this attachment. */
+  createMediaNode: (position: { x: number; y: number }, attachment: import('../types').Attachment) => void;
   duplicateNodes: (ids: string[]) => void;
   deleteNodes: (ids: string[]) => void;
 
@@ -575,6 +577,21 @@ export const useStore = create<CalciteState>((set, get) => ({
   },
 
   markDone: (ids) => get().setStatus(ids, 'done'),
+
+  createMediaNode: (position, attachment) => {
+    const st = get();
+    if (!st.activeSheetId) return;
+    st.updateSheet(st.activeSheetId, (draft) => ({
+      ...draft,
+      nodes: [
+        ...draft.nodes,
+        {
+          ...newCalciteNode(position, { type: 'media', shape: 'rounded' }),
+          attachments: [attachment],
+        },
+      ],
+    }));
+  },
 
   duplicateNodes: (ids) => {
     const sheetId = get().activeSheetId;

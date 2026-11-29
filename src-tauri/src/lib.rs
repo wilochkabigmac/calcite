@@ -12,6 +12,7 @@ use commands::AppState;
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .manage(AppState {
             project: Mutex::new(None),
             config_path: Mutex::new(None),
@@ -28,7 +29,14 @@ pub fn run() {
             commands::save_sheet,
             commands::save_history,
             commands::list_history,
+            commands::localize_attachment,
+            commands::download_attachment,
+            commands::read_attachment_bytes,
+            commands::read_text_file_preview,
+            commands::reveal_in_file_manager,
+            commands::open_path_external,
         ])
+        .plugin(tauri_plugin_dialog::init())
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

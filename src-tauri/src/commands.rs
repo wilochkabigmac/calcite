@@ -1,4 +1,7 @@
+use std::io::Read as _;
 use std::path::PathBuf;
+
+use base64::Engine as _;
 use std::sync::Mutex;
 
 use serde_json::{json, Value};
@@ -7,7 +10,7 @@ use uuid::Uuid;
 
 use crate::config::{self, Config, ProjectRef};
 use crate::error::{AppError, AppResult};
-use crate::fsutil::atomic_write;
+use crate::fsutil::{atomic_write, atomic_write_bytes};
 use crate::project::{now_iso, OpenProject, ProjectManifest, ProjectMeta, SCHEMA_VERSION};
 
 pub struct AppState {
@@ -208,6 +211,215 @@ pub fn save_sheet(state: State<AppState>, sheet_id: String, sheet: Value) -> App
         &session.sheet_path(&sheet_id),
         &serde_json::to_string_pretty(&sheet)?,
     )
+}
+
+// ---------- prompt history (Step 3 / Step 4) ----------
+
+/// File-name guess from a path/url (no schema knowledge: passthrough JSON).
+fn file_name_of(source: &str) -> String {
+    source
+        .trim_end_matches('/')
+        .rsplit(|c| c == '/' || c == '\\')
+        .next()
+        .unwrap_or(source)
+        .split('?')
+        .next()
+        .unwrap_or(source)
+        .to_string()
+}
+
+/// Sanitized asset file name: `a3f9-name.gif` (uuid short prefix + name).
+fn asset_file_name(name: &str) -> String {
+    let prefix: String = Uuid::new_v4().simple().to_string().chars().take(4).collect();
+    let safe: String = name
+        .chars()
+        .map(|c| if c.is_alphanumeric() || c == '.' || c == '-' || c == '_' { c } else { '_' })
+        .collect();
+    format!("{prefix}-{safe}")
+}
+
+/// MIME guess by extension (assets keep their extension on localize).
+fn mime_for_name(name: &str) -> &'static str {
+    let ext = name.rsplit('.').next().unwrap_or("").to_lowercase();
+    match ext.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "svg" => "image/svg+xml",
+        "bmp" => "image/bmp",
+        "avif" => "image/avif",
+        "txt" | "md" | "markdown" => "text/plain; charset=utf-8",
+        "pdf" => "application/pdf",
+        _ => "application/octet-stream",
+    }
+}
+
+/// MIME from a Content-Type header value ("image/gif; charset=binary").
+fn mime_from_content_type(ct: &str) -> String {
+    ct.split(';').next().unwrap_or("").trim().to_string()
+}
+
+/// Extension from a MIME type (for download_attachment's inferred name).
+fn ext_from_mime(mime: &str) -> &'static str {
+    match mime {
+        "image/png" => ".png",
+        "image/jpeg" => ".jpg",
+        "image/gif" => ".gif",
+        "image/webp" => ".webp",
+        "image/svg+xml" => ".svg",
+        "image/bmp" => ".bmp",
+        "image/avif" => ".avif",
+        "text/plain" => ".txt",
+        "application/pdf" => ".pdf",
+        _ => "",
+    }
+}
+
+fn assets_dir(session: &OpenProject) -> std::path::PathBuf {
+    session.root.join("assets")
+}
+
+/// Persist an attachment file into assets/ and return its asset file name.
+fn write_asset(session: &OpenProject, name: &str, bytes: &[u8]) -> AppResult<String> {
+    let dir = assets_dir(session);
+    std::fs::create_dir_all(&dir)?;
+    let file_name = asset_file_name(name);
+    atomic_write_bytes(&dir.join(&file_name), bytes)?;
+    Ok(file_name)
+}
+
+#[tauri::command]
+pub async fn localize_attachment(
+    state: State<'_, AppState>,
+    attachment: Value,
+) -> AppResult<Value> {
+    let session = require_session(&state)?;
+    let source = attachment
+        .get("source")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let mut updated = attachment.clone();
+    match source {
+        "path" => {
+            let path = attachment
+                .get("path")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| AppError("Attachment has no path.".into()))?;
+            let bytes = std::fs::read(path)
+                .map_err(|e| AppError(format!("Could not read {path}: {e}")))?;
+            let name = file_name_of(path);
+            let asset_file = write_asset(&session, &name, &bytes)?;
+            updated["source"] = json!("asset");
+            updated["assetFile"] = json!(asset_file);
+            updated["state"] = json!("asset");
+            Ok(updated)
+        }
+        // URL sources download through the same reqwest path as
+        // download_attachment (no CORS in the webview; Rust fetches).
+        _ => download_to_asset(&session, attachment).await,
+    }
+}
+
+/// Fetch a URL attachment and persist it as an asset (shared by
+/// download_attachment and localize_attachment for url sources).
+async fn download_to_asset(session: &OpenProject, attachment: Value) -> AppResult<Value> {
+    let url = attachment
+        .get("url")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| AppError("Attachment has no url.".into()))?
+        .to_string();
+
+    let response = reqwest::get(&url)
+        .await
+        .map_err(|e| AppError(format!("Download failed: {e}")))?;
+    if !response.status().is_success() {
+        return Err(AppError(format!("Download failed: HTTP {}", response.status())));
+    }
+    let mime = mime_from_content_type(
+        response.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or(""),
+    );
+    let bytes = response
+        .bytes()
+        .await
+        .map_err(|e| AppError(format!("Download failed: {e}")))?;
+
+    // Name: keep the url's file name; infer/patch the extension from the
+    // content type when it has none. originUrl is kept on the attachment.
+    let mut name = file_name_of(&url);
+    if !name.contains('.') {
+        name.push_str(ext_from_mime(&mime));
+    }
+    let asset_file = write_asset(&session, &name, &bytes)?;
+
+    let mut updated = attachment.clone();
+    updated["source"] = json!("asset");
+    updated["assetFile"] = json!(asset_file);
+    updated["state"] = json!("asset");
+    Ok(updated)
+}
+
+#[tauri::command]
+pub async fn download_attachment(
+    state: State<'_, AppState>,
+    attachment: Value,
+) -> AppResult<Value> {
+    let session = require_session(&state)?;
+    download_to_asset(&session, attachment).await
+}
+
+#[tauri::command]
+pub fn read_attachment_bytes(
+    state: State<AppState>,
+    path: Option<String>,
+    asset_file: Option<String>,
+) -> AppResult<Value> {
+    let session = require_session(&state)?;
+    let full = match (path, asset_file) {
+        (Some(p), _) => std::path::PathBuf::from(&p),
+        (None, Some(f)) => assets_dir(&session).join(f),
+        _ => return Err(AppError("No file given.".into())),
+    };
+    let bytes = std::fs::read(&full)
+        .map_err(|e| AppError(format!("Could not read {}: {e}", full.display())))?;
+    let name = full
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("")
+        .to_string();
+    Ok(json!({
+        "base64": base64::engine::general_purpose::STANDARD.encode(&bytes),
+        "mime": mime_for_name(&name),
+    }))
+}
+
+#[tauri::command]
+pub fn read_text_file_preview(path: String) -> AppResult<Value> {
+    const MAX: u64 = 20_000;
+    let f = std::fs::File::open(&path)
+        .map_err(|e| AppError(format!("Could not read {path}: {e}")))?;
+    let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+    let mut buf = Vec::new();
+    std::io::Read::take(f, MAX)
+        .read_to_end(&mut buf)
+        .map_err(|e| AppError(format!("Read failed: {e}")))?;
+    let text = String::from_utf8_lossy(&buf).to_string();
+    Ok(json!({ "text": text, "truncated": len > MAX }))
+}
+
+/// Show the file in the platform file manager (Linux: open the parent
+/// folder; Windows: explorer /select). Uses the opener plugin.
+#[tauri::command]
+pub fn reveal_in_file_manager(path: String) -> AppResult<()> {
+    tauri_plugin_opener::reveal_item_in_dir(&path)
+        .map_err(|e| AppError(format!("Reveal failed: {e}")))
+}
+
+/// Open a file with the platform default application.
+#[tauri::command]
+pub fn open_path_external(path: String) -> AppResult<()> {
+    tauri_plugin_opener::open_path(path, None::<&str>)
+        .map_err(|e| AppError(format!("Open failed: {e}")))
 }
 
 // ---------- prompt history (Step 3 / Step 4) ----------

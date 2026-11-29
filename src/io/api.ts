@@ -47,4 +47,19 @@ export const api = {
   saveHistory: (promptId: string, entry: unknown) =>
     invoke<void>('save_history', { promptId, entry }),
   listHistory: () => invoke<unknown[]>('list_history'),
+
+  // Attachments (Step 5). Rust passes attachment JSON through untouched —
+  // only the fields it needs (path/url/assetFile) are read.
+  localizeAttachment: (attachment: unknown) =>
+    invoke<Record<string, unknown>>('localize_attachment', { attachment }),
+  downloadAttachment: (attachment: unknown) =>
+    invoke<Record<string, unknown>>('download_attachment', { attachment }),
+  readAttachmentBytes: (file: { path?: string; assetFile?: string }) =>
+    invoke<{ base64: string; mime: string }>('read_attachment_bytes', file),
+  readTextFilePreview: (path: string) =>
+    invoke<{ text: string; truncated: boolean }>('read_text_file_preview', { path }),
+  revealInFileManager: (path: string) =>
+    invoke<void>('reveal_in_file_manager', { path }),
+  openPathExternal: (path: string) =>
+    invoke<void>('open_path_external', { path }),
 };

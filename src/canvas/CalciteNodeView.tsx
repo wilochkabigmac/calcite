@@ -1,7 +1,8 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { Handle, Position, type NodeProps, type Node } from '@xyflow/react';
-import { isStale, type CalciteNode } from '../types';
+import { attachmentName, isStale, type CalciteNode } from '../types';
 import { useStore } from '../state/store';
+import { MediaBody } from './MediaBody';
 
 export type CalciteRFNode = Node<CalciteNode, 'calcite'>;
 
@@ -269,9 +270,24 @@ export const CalciteNodeView = memo(function CalciteNodeView({
           </div>
         )
       )}
-      {node.type === 'media' && !node.content && !editingContent && (
-        <div className="calcite-node-media-placeholder">
-          media (attachments in Step 5)
+      {node.type === 'media' && !editingContent && (
+        node.attachments.length ? (
+          <div className="calcite-media-body nodrag nowheel" data-testid="media-body">
+            <MediaBody node={node} att={node.attachments[0]} />
+          </div>
+        ) : (
+          <div className="calcite-node-media-placeholder">
+            media — drop a file on the canvas, or add one via the gear
+          </div>
+        )
+      )}
+      {node.type !== 'media' && node.attachments.length > 0 && (
+        <div className="calcite-att-chips nodrag">
+          {node.attachments.map((a) => (
+            <span key={a.id} className={`calcite-att-chip state-${a.state}`} title={attachmentName(a)}>
+              📎 {attachmentName(a)}
+            </span>
+          ))}
         </div>
       )}
       {node.type === 'group' && (

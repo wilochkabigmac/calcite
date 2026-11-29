@@ -86,6 +86,22 @@ page.on('console', (m) => {
           return history;
         case 'load_sheet':
           return getSheet(args.sheetId);
+        case 'plugin:dialog|open':
+          return window.__dialogResult ?? null;
+        case 'localize_attachment':
+          return { ...args.attachment, source: 'asset', assetFile: 'a3f9-' + (args.attachment.path ?? 'x').split('/').pop(), state: 'asset' };
+        case 'download_attachment':
+          return { ...args.attachment, source: 'asset', assetFile: 'a3f9-download.bin', state: 'asset' };
+        case 'read_attachment_bytes':
+          if ((args.path ?? '').startsWith('/gone/') || args.assetFile === 'missing.gif') {
+            throw new Error('no such file');
+          }
+          return { base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', mime: 'image/png' };
+        case 'read_text_file_preview':
+          return { text: '# seeded md', truncated: false };
+        case 'reveal_in_file_manager':
+        case 'open_path_external':
+          return null;
         default:
           throw new Error('unmocked command: ' + cmd);
       }
@@ -708,6 +724,97 @@ await page.waitForTimeout(700);
 const missingText = await page.getByTestId('hist-missing').textContent().catch(() => '');
 check('missing nodes banner with counts', (missingText ?? '').includes('2 of 2 nodes missing'), missingText ?? '(none)');
 check('prompt still viewable when nodes are missing', await page.getByTestId('hist-view-prompt').isEnabled());
+
+// ============ Step 5: attachments & media ============
+
+// Reset status of both nodes (done from the bulk chip) so later checks start clean.
+await page.evaluate(() => {
+  const st = window.__calciteStore.getState();
+  st.setStatus([...st.selectedNodeIds], 'draft');
+});
+await page.getByRole('button', { name: 'Work', exact: true }).click();
+await page.waitForTimeout(200);
+await page.keyboard.press('Escape');
+await page.waitForTimeout(150);
+
+// Turn node B into a media node via the gear, then attach a file (mocked picker).
+const nb5 = await page.locator('.react-flow__node').nth(1).boundingBox();
+await page.mouse.click(nb5.x + nb5.width / 2, nb5.y + nb5.height / 2);
+await page.locator('.react-flow__node').nth(1).hover();
+await page.locator('.calcite-node-gear').click();
+await page.waitForTimeout(150);
+await page.locator('[data-testid="settings-popover"] select').first().selectOption('media');
+await page.waitForTimeout(150);
+await page.evaluate(() => { window.__dialogResult = '/imgs/cat.png'; });
+await page.getByTestId('att-add-file').click();
+await page.waitForTimeout(400);
+const attRow = await page.getByTestId('att-row').count();
+check('file picker adds an attachment row', attRow === 1, `rows=${attRow}`);
+const attState = await page.getByTestId('att-state').first().textContent();
+check('new attachment is linked-path', attState === 'linked-path', attState ?? '');
+const mediaSrc = await page.locator('[data-testid="media-img"]').getAttribute('src').catch(() => '');
+check('media node renders the image inline', (mediaSrc ?? '').startsWith('data:image/png'), (mediaSrc ?? '').slice(0, 30));
+
+// "Copy in" localizes: state flips to asset.
+await page.getByTestId('att-row').locator('button', { hasText: 'Copy in' }).click();
+await page.waitForTimeout(300);
+const localizedState = await page.getByTestId('att-state').first().textContent();
+check('Copy into project flips state to asset', localizedState === 'asset', localizedState ?? '');
+
+// Close the popover, then a second media node with a text file (preview inline).
+await page.keyboard.press('Escape');
+await page.waitForTimeout(150);
+await page.locator('.react-flow__node').first().hover();
+await page.locator('.calcite-node-gear').click();
+await page.waitForTimeout(150);
+await page.locator('[data-testid="settings-popover"] select').first().selectOption('media');
+await page.waitForTimeout(150);
+await page.evaluate(() => { window.__dialogResult = '/notes/readme.md'; });
+await page.getByTestId('att-add-file').click();
+await page.waitForTimeout(400);
+const txtPreview = await page.locator('[data-testid="media-text"]').textContent().catch(() => '');
+check('.md attachment previews read-only inline', (txtPreview ?? '').includes('# seeded md'), (txtPreview ?? '').slice(0, 30));
+
+// Switch it back to logic: the attachment should now show as a chip.
+await page.keyboard.press('Escape');
+await page.waitForTimeout(150);
+await page.locator('.react-flow__node').first().hover();
+await page.locator('.calcite-node-gear').click();
+await page.waitForTimeout(150);
+await page.locator('[data-testid="settings-popover"] select').first().selectOption('logic');
+await page.waitForTimeout(150);
+const attChip = await page.locator('.calcite-att-chip').first().textContent().catch(() => '');
+check('non-media node shows an attachment chip', (attChip ?? '').includes('readme.md'), attChip ?? '');
+await page.keyboard.press('Escape');
+await page.waitForTimeout(150);
+
+// Broken: a third node attached to a vanished file degrades + offers Relink.
+await page.evaluate(() => {
+  const st = window.__calciteStore.getState();
+  st.setSelectedNodes(new Set());
+});
+await page.evaluate(() => {
+  const st = window.__calciteStore.getState();
+  const sid = st.activeSheetId;
+  st.updateSheet(sid, (d) => ({
+    ...d,
+    nodes: [...d.nodes, {
+      id: crypto.randomUUID(), type: 'media', shape: 'rounded', title: 'Broken', content: '',
+      status: 'draft', statusHash: null, priority: null, changeRequests: [], todoDone: [],
+      attachments: [{ id: 'att-broken', kind: 'image', source: 'path', path: '/gone/pic.png', state: 'linked-path', originPath: '/gone/pic.png', width: null, height: null }],
+      nodeLinks: [], position: { x: 800, y: 200 }, size: { w: 220, h: 120 },
+      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    }],
+  }));
+});
+await page.waitForTimeout(600);
+const brokenChip = await page.evaluate(() => {
+  const st = window.__calciteStore.getState();
+  const sid = st.activeSheetId;
+  const n = st.sheets[sid].nodes.find((m) => m.title === 'Broken');
+  return n?.attachments[0]?.state;
+});
+check('vanished origin file degrades to broken', brokenChip === 'broken', `state=${brokenChip}`);
 
 const failed = results.filter((r) => !r.ok).length;
 await browser.close();

@@ -29,6 +29,7 @@ import {
   type CalciteRFNode,
 } from './CalciteNodeView';
 import { NodeSettings, GearIcon } from './NodeSettings';
+import { attachmentFromFilePath } from '../io/attachments';
 
 const nodeTypes = { calcite: CalciteNodeView };
 const MIN_PREVIEW = 30;
@@ -1002,6 +1003,36 @@ function CanvasInner() {
       { duration: 300 },
     );
   }, [historyFocus, sheet, setViewport]);
+
+  // File drops (Step 5): Tauri's webview drag-drop events carry real paths
+  // (HTML5 File objects don't in this webview). Positions arrive in physical
+  // pixels — divide by devicePixelRatio to get client coords. Guarded: the
+  // mocked backend in headless tests has no event API.
+  useEffect(() => {
+    if (!(window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__) return;
+    let unlisten: (() => void) | null = null;
+    let disposed = false;
+    void import('@tauri-apps/api/webview').then(async ({ getCurrentWebview }) => {
+      const stop = await getCurrentWebview().onDragDropEvent((event) => {
+        if (event.payload.type !== 'drop') return;
+        const { paths, position } = event.payload;
+        if (!paths.length) return;
+        const dpr = window.devicePixelRatio || 1;
+        const client = { x: position.x / dpr, y: position.y / dpr };
+        const flow = screenToFlowPosition(client);
+        const st = useStore.getState();
+        for (const p of paths) {
+          st.createMediaNode(flow, attachmentFromFilePath(p));
+        }
+      });
+      if (disposed) stop();
+      else unlisten = stop;
+    }).catch(() => { /* no event api — nothing to wire */ });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [screenToFlowPosition]);
 
   const zoomBy = useCallback(
     (factor: number) => {
