@@ -172,14 +172,18 @@ export function compilePrompt(input: CompileInput): CompileResult {
   }
   // Context = everything reachable except the targets themselves (and
   // excluded nodes, which never re-enter). Direct downstream dependents
-  // become acceptance criteria (kept as context).
+  // become acceptance criteria (kept as context, tagged in the prompt).
+  const acceptanceIds = new Set(
+    targets.flatMap((t) => downstreamOf(t.id)).filter((id) => !targets.some((t) => t.id === id)),
+  );
   for (const id of visited) {
     if (excludedIds.has(id) || targets.some((t) => t.id === id)) continue;
     const node = byId.get(id);
     if (node) contexts.set(id, node);
   }
   const excludedFinal = [...excluded];
-  const contextList: { node: CalciteNode; fromSheet?: string }[] = [...contexts.values()].map((node) => ({ node }));
+  const contextList: { node: CalciteNode; fromSheet?: string; acceptance?: boolean }[] =
+    [...contexts.values()].map((node) => ({ node, acceptance: acceptanceIds.has(node.id) }));
 
   // 3. Cycles: detect via DFS on the relationship graph (targets+context).
   const relevantEdges = edges.filter(
@@ -245,10 +249,11 @@ export function compilePrompt(input: CompileInput): CompileResult {
 
   const contextBlock = contextList.length
     ? contextList
-        .map(({ node: n, fromSheet }) => {
+        .map(({ node: n, fromSheet, acceptance }) => {
           const fromSheetTag = fromSheet ? `| from sheet ${fromSheet}` : '';
+          const acceptanceTag = acceptance ? `| acceptance criterion` : '';
           return [
-            `- [${shortId(n.id)}|${n.type}|${n.status}${fromSheetTag}] "${n.title}"`,
+            `- [${shortId(n.id)}|${n.type}|${n.status}${fromSheetTag}${acceptanceTag}] "${n.title}"`,
             `  - Content: ${n.content || '(empty)'}`,
           ].join('\n');
         })
@@ -259,8 +264,30 @@ export function compilePrompt(input: CompileInput): CompileResult {
   const relationships = relevantEdges
     .filter((e) => relIds.has(e.source) && relIds.has(e.target))
     .map((e) => ({ source: e.source, target: e.target, edgeType: e.edgeType, label: e.label }));
+  // Direction-explicit prose (an arrow + type code is easy to misread as the
+  // inverse): our convention is source = prerequisite/upstream, so a
+  // depends-on edge A -> B means "B depends on A", and a blocks edge A -> B
+  // means "A blocks B". Titles inline so the agent never maps bare ids.
+  const nodeTitle = (id: string) => byId.get(id)?.title ?? '(unknown)';
   const relationshipsBlock = relationships.length
-    ? relationships.map((r) => `- ${shortId(r.source)} -> ${shortId(r.target)} (${r.edgeType})${r.label ? `: ${r.label}` : ''}`).join('\n')
+    ? relationships
+        .map((r) => {
+          const s = `${shortId(r.source)} "${nodeTitle(r.source)}"`;
+          const t = `${shortId(r.target)} "${nodeTitle(r.target)}"`;
+          const label = r.label ? ` (label: ${r.label})` : '';
+          switch (r.edgeType) {
+            case 'depends-on':
+              return `- ${t} depends on ${s}${label}`;
+            case 'blocks':
+              return `- ${s} blocks ${t}${label}`;
+            case 'references':
+              return `- ${s} references ${t}${label}`;
+            default:
+              // implements / future types: keep the raw arrow + type, with titles.
+              return `- ${s} -> ${t} (${r.edgeType})${label}`;
+          }
+        })
+        .join('\n')
     : '(none)';
 
   const withPriority = targets.filter((n) => n.priority != null).sort((a, b) => (a.priority! - b.priority!));

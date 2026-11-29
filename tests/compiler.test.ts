@@ -239,13 +239,36 @@ describe('rendering', () => {
     expect(r.warnings.join(' ')).toMatch(/15000|tokens/);
   });
 
-  it('renders relationships with short ids and edge types', () => {
+  it('renders relationships as direction-explicit prose', () => {
     const s = sheet([
       node({ id: 'a1', title: 'A' }),
       node({ id: 'b2', title: 'B' }),
     ], [edge('a1', 'b2', 'blocks')]);
     const r = compile(s, ['a1']);
-    expect(r.promptText).toContain(`- ${shortId('a1')} -> ${shortId('b2')} (blocks)`);
+    // source blocks target
+    expect(r.promptText).toContain(`- ${shortId('a1')} "A" blocks ${shortId('b2')} "B"`);
+  });
+
+  it('renders depends-on inverted: target depends on source', () => {
+    // Edge drawn from prerequisite (a1) to dependent (b2).
+    const s = sheet([
+      node({ id: 'a1', title: 'A' }),
+      node({ id: 'b2', title: 'B' }),
+    ], [edge('a1', 'b2', 'depends-on')]);
+    const r = compile(s, ['a1']);
+    expect(r.promptText).toContain(`- ${shortId('b2')} "B" depends on ${shortId('a1')} "A"`);
+  });
+
+  it('tags direct downstream dependents as acceptance criteria', () => {
+    const s = sheet([
+      node({ id: 'a1', title: 'A' }),
+      node({ id: 'b2', title: 'B' }),
+      node({ id: 'c3', title: 'C' }),
+    ], [edge('a1', 'b2'), edge('b2', 'c3')]);
+    const r = compile(s, ['a1']);
+    // b2 is a direct dependent of the target → tagged; c3 is transitive → not.
+    expect(r.promptText).toMatch(new RegExp(`\\[${shortId('b2')}\\|logic\\|draft\\| acceptance criterion\\] "B"`));
+    expect(r.promptText).not.toMatch(new RegExp(`\\[${shortId('c3')}\\|[^\\]]*acceptance criterion`));
   });
 
   it('is deterministic — same input, same bytes', () => {
