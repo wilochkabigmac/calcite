@@ -142,6 +142,28 @@ await page.mouse.up();
 await page.waitForTimeout(300);
 check('reconnecting after cancel restores the edge', (await page.locator('.react-flow__edge').count()) === 1, `edges=${await page.locator('.react-flow__edge').count()}`);
 
+// --- dashed edge style (toolbar toggle) renders dashed strokes ---
+await page.getByRole('button', { name: 'Dashed line' }).click();
+// The edge already exists: the first draw toggles it off, the second
+// re-creates it with the (now) dashed style.
+for (let i = 0; i < 2; i++) {
+  await page.mouse.move(fBox.x + fBox.width / 2, fBox.y + fBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(sBox.x + sBox.width / 2, sBox.y + sBox.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+}
+const dashCheck = await page.evaluate(() => {
+  const p = document.querySelector('.react-flow__edge path');
+  return p ? getComputedStyle(p).strokeDasharray : null;
+});
+check(
+  'dashed edge style renders dashed stroke',
+  dashCheck !== null && dashCheck !== 'none' && dashCheck.length > 0,
+  `dasharray=${dashCheck}`,
+);
+await page.getByRole('button', { name: 'Solid line' }).click();
+
 // --- marquee selection in Cursor mode ---
 await page.getByRole('button', { name: 'Cursor' }).click();
 await page.mouse.click(950, 650); // clear selection

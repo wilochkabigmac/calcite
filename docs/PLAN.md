@@ -59,7 +59,7 @@ Sheet file: `{ schemaVersion, sheetId, projectId, name, viewport: {x,y,zoom}, no
   "id": "uuid",
   "type": "logic | note | todo | media | group",
   "shape": "rect | diamond | circle | rounded",
-  "color": "#rrggbb | null (node fill; null = theme default)",
+  "color": removed — node tint derives from status (theme-aware),
   "title": "string",
   "content": "string (plain text v1; markdown render v1.5)",
   "status": "draft | ready | prompted | done | rework",
@@ -164,9 +164,9 @@ All return `Result<T, AppError>`: `create_project(rootPath, name)`, `open_projec
 - **Left icon rail** (always visible, vector icons + tooltips): Work (pencil), Projects (file), Prompt History (book), Settings (gear). Work shows the canvas; the other three **replace the work area** with full-area panels (not sidebar-embedded).
 - **Top toolbar** (below the sheet tabs, Work view only, Office-like tool model, icon buttons):
   - Tools (icons): **Cursor** (select/move, default) | **Hand** (pan) | **Node** | **Arrow**; disabled placeholder slots for Freehand and Shapes (deferred per §8).
-  - **Shape dropdown (node tool) and Path dropdown (arrow tool) open as popovers under their tool button.** Type dropdowns and fill color stay inline in the toolbar.
-  - Node tool options: node type dropdown, shape popover (rect/diamond/circle/rounded), fill color picker.
-  - Arrow tool options: edge type dropdown, path popover (curved/straight/step).
+  - **Shape dropdown (node tool) and Path dropdown (arrow tool) open as popovers under their tool button.** Type (node) / Edge + line-style (arrow) dropdowns show ONLY while that tool is active.
+  - Node tool options: node type dropdown, shape popover (rect/diamond/circle/rounded). No fill colour — node tint derives from status.
+  - Arrow tool options: edge type dropdown, path popover (curved/straight/step), solid/dashed line-style toggle (dashed = "tentative/weak" convention).
 - **Toolbar modes & mouse interaction rules (authoritative):**
   - **Global:** left-click NEVER pans the canvas unless in Hand mode. Middle-click drag pans in any mode.
   - **Cursor mode:** LMB drag on empty space draws a marquee selection box; LMB drag on a node moves it together with all other selected nodes.
@@ -175,7 +175,8 @@ All return `Result<T, AppError>`: `create_project(rootPath, name)`, `open_projec
   - **Arrow mode:** LMB press on a source node and drag renders a live preview arrow; releasing on the target node finalizes the connection with the current type/path defaults; releasing elsewhere cancels.
 - **Canvas controls** (+ / − / fit-view) are positioned top-right.
 - Sheet tabs: one per sheet; switching swaps React Flow data; sheets stay in memory. Double-click pane zoom is disabled (double-click is node placement).
-- **Editing (Step 2, revised):** NO side inspector for nodes — all node editing is inline. Double-click a node (Cursor mode): on the title/body turns it into an input/textarea; Escape or outside click commits; Enter in title moves to body; Enter in body finishes; Ctrl+Enter inserts a newline (multiline). Creating a node auto-focuses + selects the Title. While editing, mouse/keyboard events are isolated from the canvas (nodrag/nowheel + stopPropagation). A gear button appears to the right of the hovered node (Cursor mode) → settings popover with all fields (title, content, type, shape, status, priority, fill, rework bug list) and icon actions at the bottom: ✓ mark done, duplicate (two sheets), delete (bin). The side panel remains ONLY for edges (type, path, label, style, delete). Single-click selects; text editing never starts from single click.
+- **Editing (Step 2, revised):** NO side inspector for nodes — all node editing is inline. Double-click a node (Cursor mode): on the title/body turns it into an input/textarea; Escape or outside click commits; Enter in title moves to body; Enter in body finishes; Ctrl+Enter inserts a newline (multiline). Creating a node auto-focuses + selects the Title. While editing, mouse/keyboard events are isolated from the canvas (nodrag/nowheel + stopPropagation). A gear button appears to the right of the hovered node (Cursor mode) → settings popover with the node's non-text fields only (type, shape, status, priority — title/content live inline, fill removed) and icon actions at the bottom: ✓ mark done, duplicate (two sheets), delete (bin). The side panel remains ONLY for edges (type, path, style, delete — label editing removed in v1). Single-click selects; text editing never starts from single click.
+- **Edge toggle (Step 2):** drawing a connection between two already-connected nodes (same direction) cancels/removes that edge instead of duplicating.
 - **Node resizing (Step 2):** in Cursor mode, hovering within ~7px of a node's right/bottom/bottom-right edge shows direction cursors (↔ / ↕ / ⤡) and dragging resizes the node (min 60×40). Because RF v13's pane sits above nodes, grips and cursors are geometric (hit-tested against node rects), not DOM hover.
 - **Selection (app-owned, not RF's selectionOnDrag):** in Cursor mode, LMB drag on empty canvas draws the app's own marquee; a node is selected iff its DOM rect intersects the marquee (partial overlap counts, live during the drag). Bare click on empty canvas clears the selection. Selection is component state stamped onto rendered nodes (`selected`), never persisted. RF's `selectionOnDrag` stays off.
 - Prompt flow: select nodes → toolbar button / `Ctrl+Enter` → **review dialog** (three groups: Implement / Context only / Exclude, per-node override dropdown + comment field) → Generate → prompt view → Copy. On generate: targets → `prompted`, history file written.

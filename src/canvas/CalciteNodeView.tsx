@@ -155,13 +155,23 @@ export const CalciteNodeView = memo(function CalciteNodeView({
 
   return (
     <div
-      className={`calcite-node shape-${node.shape} type-${node.type} ${editing ? 'editing' : ''}`}
-      style={{
-        width: node.size.w,
-        height: node.size.h,
-        background: node.color ?? undefined,
-      }}
+      className={`calcite-node shape-${node.shape} status-${node.status} type-${node.type} ${editing ? 'editing' : ''}`}
+      style={{ width: node.size.w, height: node.size.h }}
     >
+      {node.shape === 'diamond' && (
+        <svg
+          className="calcite-diamond-frame"
+          viewBox={`0 0 ${node.size.w} ${node.size.h}`}
+          preserveAspectRatio="none"
+          aria-hidden
+        >
+          {/* Rotated-square outline drawn as SVG: clip-path clipped away the
+              border, the handles, and half of every connector endpoint. */}
+          <polygon
+            points={`${node.size.w / 2},1 ${node.size.w - 1},${node.size.h / 2} ${node.size.w / 2},${node.size.h - 1} 1,${node.size.h / 2}`}
+          />
+        </svg>
+      )}
       <Handle type="target" position={Position.Top} />
       {node.priority != null && (
         <span

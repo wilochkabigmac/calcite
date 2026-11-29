@@ -62,9 +62,11 @@ function CalciteEdgeView(props: EdgeProps) {
   } = props;
   const calcite = data as unknown as CalciteEdge | undefined;
   const edgePath = calcite?.path ?? 'curved';
+  const dashed = calcite?.style === 'dashed';
+  const dashStyle = dashed ? { ...style, strokeDasharray: '7 5' } : style;
 
   if (edgePath === 'curved') {
-    return <BezierEdge {...props} />;
+    return <BezierEdge {...props} style={dashStyle} />;
   }
   const [path, labelX, labelY] = edgePathFor(edgePath, {
     sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition,
@@ -72,7 +74,7 @@ function CalciteEdgeView(props: EdgeProps) {
   const label = calcite?.label;
   return (
     <>
-      <BaseEdge id={id} path={path} markerEnd={markerEnd} style={style} />
+      <BaseEdge id={id} path={path} markerEnd={markerEnd} style={dashStyle} />
       {label && (
         <EdgeLabelRenderer>
           <div

@@ -462,6 +462,25 @@ select {
   background: none;
 }
 
+.calcite-style-toggle {
+  display: inline-flex;
+  gap: 2px;
+  margin-left: 8px;
+}
+
+.calcite-style-toggle button {
+  padding: 4px 7px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-dim);
+}
+
+.calcite-style-toggle button.active {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
 /* ---------- work layout (canvas + inspector) ---------- */
 
 .calcite-work {
@@ -617,10 +636,28 @@ button.danger {
   position: relative;
   display: flex;
   flex-direction: column;
-  background: var(--node-bg);
+  /* Status tint (theme-aware): a slight wash of the node's status colour. */
+  --node-tint: color-mix(in srgb, var(--status-draft) 9%, var(--node-bg));
+  background: var(--node-tint);
   border: 1.5px solid var(--node-border);
   border-radius: 8px;
   color: var(--text);
+}
+
+.calcite-node.status-ready {
+  --node-tint: color-mix(in srgb, var(--status-ready) 11%, var(--node-bg));
+}
+
+.calcite-node.status-prompted {
+  --node-tint: color-mix(in srgb, var(--status-prompted) 12%, var(--node-bg));
+}
+
+.calcite-node.status-done {
+  --node-tint: color-mix(in srgb, var(--status-done) 12%, var(--node-bg));
+}
+
+.calcite-node.status-rework {
+  --node-tint: color-mix(in srgb, var(--status-rework) 13%, var(--node-bg));
 }
 
 .shape-rounded {
@@ -632,9 +669,26 @@ button.danger {
 }
 
 .shape-diamond {
-  /* clip-path is layout-neutral; transform: rotate(45deg) triggers an
-     infinite ResizeObserver loop inside React Flow nodes. */
-  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+  /* The rotated-square outline is drawn by an SVG frame inside the node
+     (see CalciteNodeView); the card itself stays unclipped so RF handles
+     and connector endpoints are never cut off. transform: rotate(45deg)
+     on the card triggers an infinite ResizeObserver loop — do not use. */
+  background: transparent;
+  border-color: transparent;
+}
+
+.calcite-diamond-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.calcite-diamond-frame polygon {
+  fill: var(--node-tint);
+  stroke: var(--node-border);
+  stroke-width: 1.5;
 }
 
 /* Inscribed content body: centered, clipped to its computed size so all
@@ -862,7 +916,7 @@ button.danger {
 }
 
 .calcite-node.type-group {
-  background: color-mix(in srgb, var(--accent) 8%, var(--node-bg));
+  --node-tint: color-mix(in srgb, var(--accent) 8%, var(--node-bg));
   border-style: solid;
 }
 
@@ -1023,39 +1077,4 @@ button.danger {
 /* Edge panel: narrower than the old inspector. */
 .calcite-edge-panel {
   width: 230px;
-}
-
-/* ---------- fill swatches (replaces native color picker) ---------- */
-
-.calcite-swatch-row {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  margin-top: 2px;
-}
-
-.calcite-swatch {
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border-radius: 10px;
-  border: 2px solid var(--panel-border);
-  flex-shrink: 0;
-}
-
-.calcite-swatch.active {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
-}
-
-.calcite-swatch-none {
-  background: var(--node-bg) !important;
-  /* diagonal slash marks "no fill" */
-  background-image: linear-gradient(
-    135deg,
-    transparent 45%,
-    var(--text-dim) 45%,
-    var(--text-dim) 55%,
-    transparent 55%
-  ) !important;
 }

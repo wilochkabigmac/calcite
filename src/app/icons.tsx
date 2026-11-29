@@ -208,3 +208,19 @@ export function PathStepIcon() {
     </ShapeSvg>
   );
 }
+
+export function StyleSolidIcon() {
+  return (
+    <ShapeSvg>
+      <path d="M3 12h18" />
+    </ShapeSvg>
+  );
+}
+
+export function StyleDashedIcon() {
+  return (
+    <ShapeSvg>
+      <path d="M3 12h5M12 12h5M20 12h1" />
+    </ShapeSvg>
+  );
+}

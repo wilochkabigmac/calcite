@@ -37,7 +37,8 @@ export interface CalciteNode {
   id: string;
   type: CalciteNodeType;
   shape: NodeShape;
-  color: string | null;
+  // Status tint is derived from `status` at render time (theme-aware);
+  // per-node custom fill was removed.
   title: string;
   content: string;
   status: NodeStatus;
@@ -132,14 +133,13 @@ export function isStale(node: CalciteNode): boolean {
 
 export function newCalciteNode(
   position: { x: number; y: number },
-  defaults?: { type?: CalciteNodeType; shape?: NodeShape; color?: string | null },
+  defaults?: { type?: CalciteNodeType; shape?: NodeShape },
 ): CalciteNode {
   const now = new Date().toISOString();
   return {
     id: uuid(),
     type: defaults?.type ?? 'logic',
     shape: defaults?.shape ?? 'rect',
-    color: defaults?.color ?? null,
     title: 'Untitled',
     content: '',
     status: 'draft',
@@ -158,7 +158,7 @@ export function newCalciteNode(
 export function newCalciteEdge(
   source: string,
   target: string,
-  defaults?: { edgeType?: EdgeType; path?: EdgePath },
+  defaults?: { edgeType?: EdgeType; path?: EdgePath; style?: EdgeStyle },
 ): CalciteEdge {
   return {
     id: uuid(),
@@ -166,8 +166,8 @@ export function newCalciteEdge(
     target,
     edgeType: defaults?.edgeType ?? 'depends-on',
     path: defaults?.path ?? 'curved',
+    style: defaults?.style ?? 'solid',
     label: '',
-    style: 'solid',
   };
 }
 

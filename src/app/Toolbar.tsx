@@ -19,6 +19,8 @@ import {
   ShapeRectIcon,
   ShapeRoundedIcon,
   ShapesIcon,
+  StyleSolidIcon,
+  StyleDashedIcon,
 } from './icons';
 
 // Top toolbar below the sheet tabs (PLAN.md §R): icon tool buttons.
@@ -41,16 +43,6 @@ const EDGE_PATHS: { id: EdgePath; label: string; icon: () => React.ReactElement 
   { id: 'curved', label: 'Curved', icon: PathCurvedIcon },
   { id: 'straight', label: 'Straight', icon: PathStraightIcon },
   { id: 'step', label: 'L / S step', icon: PathStepIcon },
-];
-
-const COLOR_PRESETS = [
-  null,
-  '#e8f0ff',
-  '#e6f7e9',
-  '#fff4e0',
-  '#fbe9ff',
-  '#e0f7f7',
-  '#ffe9ea',
 ];
 
 function usePopover() {
@@ -202,57 +194,65 @@ export function Toolbar() {
         <ShapesIcon />
       </button>
 
-      <div className="calcite-toolbar-sep" />
+      {tool === 'node' && (
+        <div className="calcite-toolbar-group">
+          <label>
+            Type
+            <select
+              value={nodeTool.type}
+              onChange={(e) => setNodeTool({ type: e.target.value as CalciteNodeType })}
+              title="Type used for newly drawn nodes"
+            >
+              {NODE_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
 
-      <div className="calcite-toolbar-group">
-        <label>
-          Type
-          <select
-            value={nodeTool.type}
-            onChange={(e) => setNodeTool({ type: e.target.value as CalciteNodeType })}
-            title="Node type"
+      {tool === 'arrow' && (
+        <div className="calcite-toolbar-group">
+          <label>
+            Edge
+            <select
+              value={arrowTool.edgeType}
+              onChange={(e) => setArrowTool({ edgeType: e.target.value as EdgeType })}
+              title="Edge type used for newly drawn arrows"
+            >
+              {EDGE_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div
+            className="calcite-style-toggle"
+            role="group"
+            title="Line style for newly drawn arrows"
           >
-            {NODE_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label title="Fill colour">
-          Fill
-          <input
-            type="color"
-            value={nodeTool.color ?? '#ffffff'}
-            onChange={(e) => setNodeTool({ color: e.target.value })}
-          />
-          <select
-            value={nodeTool.color ?? ''}
-            onChange={(e) => setNodeTool({ color: e.target.value || null })}
-            title="Preset fills"
-          >
-            {COLOR_PRESETS.map((c, i) => (
-              <option key={i} value={c ?? ''}>
-                {c ? c : 'default'}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Edge
-          <select
-            value={arrowTool.edgeType}
-            onChange={(e) => setArrowTool({ edgeType: e.target.value as EdgeType })}
-            title="Edge type"
-          >
-            {EDGE_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
+            <button
+              className={arrowTool.style === 'solid' ? 'active' : ''}
+              onClick={() => setArrowTool({ style: 'solid' })}
+              title="Solid line"
+              aria-label="Solid line"
+            >
+              <StyleSolidIcon />
+            </button>
+            <button
+              className={arrowTool.style === 'dashed' ? 'active' : ''}
+              onClick={() => setArrowTool({ style: 'dashed' })}
+              title="Dashed line"
+              aria-label="Dashed line"
+            >
+              <StyleDashedIcon />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

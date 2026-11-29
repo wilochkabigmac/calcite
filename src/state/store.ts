@@ -4,6 +4,7 @@ import type {
   CalciteNodeType,
   Config,
   EdgePath,
+  EdgeStyle,
   EdgeType,
   NodeShape,
   NodeStatus,
@@ -26,12 +27,12 @@ export type Tool = 'select' | 'hand' | 'node' | 'arrow';
 export interface NodeToolDefaults {
   type: CalciteNodeType;
   shape: NodeShape;
-  color: string | null;
 }
 
 export interface ArrowToolDefaults {
   edgeType: EdgeType;
   path: EdgePath;
+  style: EdgeStyle;
 }
 
 interface CalciteState {
@@ -150,8 +151,8 @@ export const useStore = create<CalciteState>((set, get) => ({
 
   view: 'work',
   tool: 'select',
-  nodeTool: { type: 'logic', shape: 'rect', color: null },
-  arrowTool: { edgeType: 'depends-on', path: 'curved' },
+  nodeTool: { type: 'logic', shape: 'rect' },
+  arrowTool: { edgeType: 'depends-on', path: 'curved', style: 'solid' },
 
   selectedNodeIds: new Set<string>(),
   selectedEdgeId: null,

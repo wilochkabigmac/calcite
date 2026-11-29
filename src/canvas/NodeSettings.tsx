@@ -1,28 +1,17 @@
 import { useEffect, useRef } from 'react';
 import { useStore } from '../state/store';
 import { isStale, type CalciteNode, type CalciteNodeType, type NodeShape, type NodeStatus } from '../types';
-
 // Per-node settings popover (PLAN.md §R Editing): opened from the gear that
-// appears beside the hovered node. Holds every field the old inspector had;
-// title/content are usually edited inline in the node. Bottom row packs the
-// actions as icons: mark-done (check), duplicate (two sheets), delete (bin).
+// appears beside the hovered node. Holds the node's non-text fields (title/
+// content are edited INLINE in the node). Bottom row packs the actions as
+// icons: mark-done (check), duplicate (two sheets), delete (bin).
 
 const NODE_TYPES: CalciteNodeType[] = ['logic', 'note', 'todo', 'media', 'group'];
 const SHAPES: NodeShape[] = ['rect', 'rounded', 'diamond', 'circle'];
 const STATUSES: NodeStatus[] = ['draft', 'ready', 'done', 'rework']; // prompted is automatic-only
 
-// Fill presets (swatch row) — replaces the native color picker, whose
-// hex-presets dropdown panel cannot be themed.
-const SWATCHES: { value: string; name: string }[] = [
-  { value: '#4f6bed', name: 'Accent' },
-  { value: '#2e9e5b', name: 'Green' },
-  { value: '#b8860b', name: 'Amber' },
-  { value: '#d0603c', name: 'Orange' },
-  { value: '#c04545', name: 'Red' },
-  { value: '#8e6ec8', name: 'Purple' },
-  { value: '#e8e8ec', name: 'Light' },
-  { value: '#111318', name: 'Dark' },
-];
+// Fill presets (swatch row) — REMOVED per plan revision: node colour is
+// derived from status.
 
 const GearIcon = () => (
   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -67,7 +56,7 @@ export function NodeSettings({
   const markDone = useStore((s) => s.markDone);
   const duplicateNodes = useStore((s) => s.duplicateNodes);
   const deleteNodes = useStore((s) => s.deleteNodes);
-  const firstRef = useRef<HTMLInputElement>(null);
+  const firstRef = useRef<HTMLSelectElement>(null);
 
   // Focus the first field on open, like a small dialog.
   useEffect(() => {
@@ -86,28 +75,11 @@ export function NodeSettings({
         {isStale(node) && <span className="calcite-stale-badge" title="Stale">!</span>}
       </div>
 
-      <label className="calcite-label">
-        Title
-        <input
-          ref={firstRef}
-          value={node.title}
-          onChange={(e) => updateNode(node.id, { title: e.target.value })}
-          data-testid="settings-title"
-        />
-      </label>
-      <label className="calcite-label">
-        Content
-        <textarea
-          value={node.content}
-          rows={5}
-          onChange={(e) => updateNode(node.id, { content: e.target.value })}
-          data-testid="settings-content"
-        />
-      </label>
       <div className="calcite-settings-row">
         <label className="calcite-label">
           Type
           <select
+            ref={firstRef}
             value={node.type}
             onChange={(e) => updateNode(node.id, { type: e.target.value as CalciteNodeType })}
           >
@@ -153,27 +125,6 @@ export function NodeSettings({
             }
           />
         </label>
-      </div>
-      <div className="calcite-label">
-        Fill
-        <div className="calcite-swatch-row">
-          {SWATCHES.map((c) => (
-            <button
-              key={c.value}
-              className={`calcite-swatch ${node.color === c.value ? 'active' : ''}`}
-              style={{ background: c.value }}
-              title={c.name}
-              aria-label={c.name}
-              onClick={() => updateNode(node.id, { color: c.value })}
-            />
-          ))}
-          <button
-            className={`calcite-swatch calcite-swatch-none ${node.color === null ? 'active' : ''}`}
-            title="Default (no fill)"
-            aria-label="Default (no fill)"
-            onClick={() => updateNode(node.id, { color: null })}
-          />
-        </div>
       </div>
 
       {node.status === 'rework' && (

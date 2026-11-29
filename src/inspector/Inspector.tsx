@@ -59,13 +59,6 @@ export function Inspector() {
           </select>
         </label>
         <label className="calcite-label">
-          Label
-          <input
-            value={edge.label}
-            onChange={(e) => updateEdge({ label: e.target.value })}
-          />
-        </label>
-        <label className="calcite-label">
           Style
           <select
             value={edge.style}
