@@ -31,12 +31,13 @@ export const CalciteNodeView = memo(function CalciteNodeView({
   const gripsVisible = selected && tool === 'select';
 
   // Todo paragraphs: each non-empty content line carries a checkbox; its
+  // checked state lives in node.todoDone (indices).
   const todoLines = node.type === 'todo'
     ? node.content.split('\n')
     : null;
   const toggleTodoItem = (idx: number) => (e: React.MouseEvent) => {
     e.stopPropagation();
-    const done = new Set(node.todoDone);
+    const done = new Set(node.todoDone ?? []);
     if (done.has(idx)) done.delete(idx);
     else done.add(idx);
     updateNode(node.id, { todoDone: [...done] });
@@ -252,13 +253,13 @@ export const CalciteNodeView = memo(function CalciteNodeView({
                   <label key={i} className="calcite-todo-line nodrag" onMouseDown={swallow}>
                     <input
                       type="checkbox"
-                      checked={node.todoDone.includes(i)}
+                      checked={(node.todoDone ?? []).includes(i)}
                       onClick={toggleTodoItem(i)}
                       onMouseDown={swallow}
                       readOnly
                       title="Toggle item"
                     />
-                    <span className={node.todoDone.includes(i) ? 'done' : ''}>
+                    <span className={(node.todoDone ?? []).includes(i) ? 'done' : ''}>
                       {line}
                     </span>
                   </label>

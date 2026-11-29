@@ -1,8 +1,33 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { Config, ProjectMeta, SheetFile } from '../types';
+import type { CalciteNode, Config, ProjectMeta, SheetFile } from '../types';
 
 // All backend I/O goes through these wrappers (PLAN.md §6). Sheet node/edge
 // contents pass through as JSON — the TS side owns that schema.
+
+// Sheets saved by older builds lack fields added since; normalize on load so
+// stale on-disk data can never crash the renderer (a missing `todoDone`
+// once blanked the whole canvas).
+function normalizeSheet(sheet: SheetFile): SheetFile {
+  const nodes = (sheet.nodes ?? []).map((n: Partial<CalciteNode> & { id: string }) => ({
+    ...n,
+    type: n.type ?? 'logic',
+    shape: n.shape ?? 'rect',
+    title: n.title ?? '',
+    content: n.content ?? '',
+    status: n.status ?? 'draft',
+    statusHash: n.statusHash ?? null,
+    priority: n.priority ?? null,
+    changeRequests: n.changeRequests ?? [],
+    todoDone: n.todoDone ?? [],
+    attachments: n.attachments ?? [],
+    nodeLinks: n.nodeLinks ?? [],
+    position: n.position ?? { x: 0, y: 0 },
+    size: n.size ?? { w: 220, h: 120 },
+    createdAt: n.createdAt ?? '',
+    updatedAt: n.updatedAt ?? '',
+  })) as CalciteNode[];
+  return { ...sheet, nodes, edges: sheet.edges ?? [] };
+}
 
 export const api = {
   loadConfig: () => invoke<Config>('load_config'),
@@ -15,7 +40,8 @@ export const api = {
   openProject: (path: string) => invoke<ProjectMeta>('open_project', { path }),
   saveManifest: (manifest: ProjectMeta['manifest']) =>
     invoke<void>('save_manifest', { manifest }),
-  loadSheet: (sheetId: string) => invoke<SheetFile>('load_sheet', { sheetId }),
+  loadSheet: async (sheetId: string) =>
+    normalizeSheet(await invoke<SheetFile>('load_sheet', { sheetId })),
   saveSheet: (sheetId: string, sheet: SheetFile) =>
     invoke<void>('save_sheet', { sheetId, sheet }),
 };
