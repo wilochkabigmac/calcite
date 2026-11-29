@@ -5,6 +5,7 @@ import { applyTheme, watchSystemTheme } from './theme';
 import { Sidebar } from './app/Sidebar';
 import { TabBar } from './app/TabBar';
 import { Toolbar } from './app/Toolbar';
+import { Inspector } from './inspector/Inspector';
 import { ProjectsView } from './app/ProjectsView';
 import { HistoryView } from './app/HistoryView';
 import { SettingsView } from './app/SettingsView';
@@ -39,11 +40,14 @@ export default function App() {
             {view === 'settings' && <SettingsView />}
             {view === 'work' && (
               current ? (
-                <>
-                  <TabBar />
-                  <Toolbar />
-                  <CanvasView />
-                </>
+                <div className="calcite-work">
+                  <div className="calcite-work-main">
+                    <TabBar />
+                    <Toolbar />
+                    <CanvasView />
+                  </div>
+                  <Inspector />
+                </div>
               ) : (
                 <div className="calcite-welcome">
                   <h1>Calcite</h1>

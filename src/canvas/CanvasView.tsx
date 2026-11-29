@@ -11,10 +11,10 @@ import {
   getSmoothStepPath,
   getStraightPath,
   NodeChangeset,
+  EdgeChangeset,
   useReactFlow,
   type Edge as RFEdge,
   type EdgeProps,
-  type EdgeChangeset,
   type NodeChangeset as NodeChangesetT,
   type Connection,
   type Viewport,
@@ -115,13 +115,27 @@ function CanvasInner() {
   const tool = useStore((s) => s.tool);
   const nodeTool = useStore((s) => s.nodeTool);
   const arrowTool = useStore((s) => s.arrowTool);
+  const selectedNodeIds = useStore((s) => s.selectedNodeIds);
+  const selectedEdgeId = useStore((s) => s.selectedEdgeId);
+  const setSelectedNodes = useStore((s) => s.setSelectedNodes);
+  const setSelectedEdge = useStore((s) => s.setSelectedEdge);
+  const focusInspector = useStore((s) => s.focusInspector);
+  const setStatus = useStore((s) => s.setStatus);
+  const markDone = useStore((s) => s.markDone);
+  const duplicateNodes = useStore((s) => s.duplicateNodes);
+  const deleteNodes = useStore((s) => s.deleteNodes);
+  const undo = useStore((s) => s.undo);
+  const redo = useStore((s) => s.redo);
 
   const { screenToFlowPosition, setViewport, getViewport } = useReactFlow();
 
-  // Selection is component-level state (not persisted): RF v13 applies
-  // selection through node objects, and we rebuild nodes from the store —
-  // so we mirror selection here and stamp it onto rendered nodes.
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
+
+  // Selection lives in the store (the inspector + shortcuts need it).
+  // RF v13 applies selection through node objects; we mirror it here and
+  // stamp it onto rendered nodes.
+  const selectedIds = useStore((s) => s.selectedNodeIds);
+  const setSelectedIds = useStore((s) => s.setSelectedNodes);
 
   // Stable RF node identities. RF v13 hides nodes (`visibility: hidden`)
   // until measured; handing it fresh objects on every store update resets
@@ -162,11 +176,14 @@ function CanvasInner() {
         setPreview(null);
         setArrowPreview(null);
         setMarquee(null);
+        setContextMenu(null);
+        setSelectedNodes(new Set());
+        setSelectedEdge(null);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [setPreview]);
+  }, [setPreview, setSelectedNodes, setSelectedEdge]);
 
   const rfNodes = useMemo<CalciteRFNode[]>(() => {
     if (!sheet) return [];
@@ -201,8 +218,8 @@ function CanvasInner() {
   }, [sheet, previewNode, selectedIds]);
 
   const rfEdges = useMemo<RFEdge[]>(
-    () => (sheet ? sheet.edges.map(toRFEdge) : []),
-    [sheet],
+    () => (sheet ? sheet.edges.map((e) => ({ ...toRFEdge(e), selected: e.id === selectedEdgeId })) : []),
+    [sheet, selectedEdgeId],
   );
 
   const onNodesChange = useCallback(
@@ -214,18 +231,17 @@ function CanvasInner() {
       // prevents select-echo loops between us and RF.
       const selectChanges = changes.getByType('select');
       if (selectChanges.length) {
-        setSelectedIds((prev) => {
-          let changed = false;
-          const next = new Set(prev);
-          for (const c of selectChanges) {
-            if (c.selected ? !next.has(c.id) : next.has(c.id)) {
-              changed = true;
-              if (c.selected) next.add(c.id);
-              else next.delete(c.id);
-            }
+        const current = useStore.getState().selectedNodeIds;
+        const next = new Set(current);
+        let changed = false;
+        for (const c of selectChanges) {
+          if (c.selected ? !next.has(c.id) : next.has(c.id)) {
+            changed = true;
+            if (c.selected) next.add(c.id);
+            else next.delete(c.id);
           }
-          return changed ? next : prev;
-        });
+        }
+        if (changed) setSelectedIds(next);
       }
 
       // Only position and removal reach the store. Ignoring dimension/select
@@ -263,13 +279,26 @@ function CanvasInner() {
   const onEdgesChange = useCallback(
     (changes: EdgeChangeset<RFEdge>) => {
       if (!activeSheetId || changes.isEmpty()) return;
+
+      const selectChanges = changes.getByType('select');
+      if (selectChanges.length) {
+        const last = selectChanges[selectChanges.length - 1];
+        setSelectedEdge(last.selected ? last.id : null);
+      }
+
+      const meaningful = changes
+        .toArray()
+        .filter((c) => c.type === 'remove');
+      if (!meaningful.length) return;
       updateSheet(activeSheetId, (draft: SheetFile) => {
-        const next = changes.applyTo(draft.edges.map(toRFEdge));
+        const subset = new EdgeChangeset<RFEdge>([]);
+        for (const c of meaningful) subset.add(c);
+        const next = subset.applyTo(draft.edges.map(toRFEdge));
         const kept = new Set(next.map((e) => e.id));
         return { ...draft, edges: draft.edges.filter((e) => kept.has(e.id)) };
       });
     },
-    [activeSheetId, updateSheet],
+    [activeSheetId, updateSheet, setSelectedEdge],
   );
 
   const addEdgeWith = useCallback(
@@ -325,6 +354,7 @@ function CanvasInner() {
     const onMouseDown = (e: MouseEvent) => {
       if (e.button !== 0) return;
       if ((e.target as Element).closest('.calcite-canvas-controls')) return;
+      if ((e.target as Element).closest('.calcite-context-menu')) return;
 
       if (tool === 'select') {
         // Pressing on a node lets RF handle click-select/drag; empty canvas
@@ -497,6 +527,74 @@ function CanvasInner() {
     };
   }, [tool, nodeTool, activeSheetId, updateSheet, addEdgeWith, screenToFlowPosition, setPreview]);
 
+  // Double-click on a node (Cursor mode) → select it + focus the inspector
+  // (PLAN.md Editing rule; inline on-node editing postponed).
+  useEffect(() => {
+    const el = wrapperRef.current;
+    if (!el) return;
+    const onDblClick = (e: MouseEvent) => {
+      if (tool !== 'select') return;
+      const id = nodeAtPoint(e.clientX, e.clientY);
+      if (!id) return;
+      setSelectedNodes(new Set([id]));
+      focusInspector('title');
+    };
+    el.addEventListener('dblclick', onDblClick, true);
+    return () => el.removeEventListener('dblclick', onDblClick, true);
+  }, [tool, setSelectedNodes, focusInspector]);
+
+  // Context menu (PLAN.md Step 2): status set/reset, mark done, duplicate,
+  // delete — applies to the selection.
+  useEffect(() => {
+    const el = wrapperRef.current;
+    if (!el) return;
+    const onContextMenu = (e: MouseEvent) => {
+      e.preventDefault();
+      const id = nodeAtPoint(e.clientX, e.clientY);
+      if (!id) {
+        setContextMenu(null);
+        return;
+      }
+      if (!selectedNodeIds.has(id)) setSelectedNodes(new Set([id]));
+      setContextMenu({ x: e.clientX, y: e.clientY });
+    };
+    el.addEventListener('contextmenu', onContextMenu, true);
+    return () => el.removeEventListener('contextmenu', onContextMenu, true);
+  }, [selectedNodeIds, setSelectedNodes]);
+
+  // Close context menu on outside mousedown.
+  useEffect(() => {
+    if (!contextMenu) return;
+    const close = (e: MouseEvent) => {
+      if (!(e.target as Element).closest('.calcite-context-menu')) setContextMenu(null);
+    };
+    window.addEventListener('mousedown', close);
+    return () => window.removeEventListener('mousedown', close);
+  }, [contextMenu]);
+
+  // Keyboard: Ctrl+D mark done, Ctrl+Z/Ctrl+Shift+Z undo/redo (PLAN.md Step 2).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod) return;
+      const key = e.key.toLowerCase();
+      if (key === 'd') {
+        e.preventDefault();
+        if (selectedNodeIds.size) markDone([...selectedNodeIds]);
+      } else if (key === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        void undo();
+      } else if ((key === 'z' && e.shiftKey) || key === 'y') {
+        e.preventDefault();
+        void redo();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selectedNodeIds, markDone, undo, redo]);
+
   const fitView = useCallback(() => {
     setViewport({ x: 0, y: 0, zoom: 1 }, { duration: 200 });
   }, [setViewport]);
@@ -573,6 +671,62 @@ function CanvasInner() {
           className="calcite-marquee"
           style={{ left: marquee.left, top: marquee.top, width: marquee.w, height: marquee.h }}
         />
+      )}
+      {contextMenu && (
+        <div
+          className="calcite-context-menu"
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+        >
+          <div className="calcite-context-menu-header">
+            {selectedNodeIds.size > 1
+              ? `${selectedNodeIds.size} nodes`
+              : sheet.nodes.find((n) => n.id === [...selectedNodeIds][0])?.title || 'Node'}
+          </div>
+          {(['draft', 'ready', 'done', 'rework'] as const).map((st) => (
+            <button
+              key={st}
+              onClick={() => {
+                setStatus([...selectedNodeIds], st);
+                setContextMenu(null);
+              }}
+            >
+              Set status: {st}
+            </button>
+          ))}
+          <button
+            onClick={() => {
+              setStatus([...selectedNodeIds], 'draft');
+              setContextMenu(null);
+            }}
+          >
+            Reset status
+          </button>
+          <button
+            onClick={() => {
+              markDone([...selectedNodeIds]);
+              setContextMenu(null);
+            }}
+          >
+            Mark done (Ctrl+D)
+          </button>
+          <button
+            onClick={() => {
+              duplicateNodes([...selectedNodeIds]);
+              setContextMenu(null);
+            }}
+          >
+            Duplicate
+          </button>
+          <button
+            className="danger"
+            onClick={() => {
+              deleteNodes([...selectedNodeIds]);
+              setContextMenu(null);
+            }}
+          >
+            Delete
+          </button>
+        </div>
       )}
       <div className="calcite-canvas-controls">
         <button onClick={() => zoomBy(1.2)} title="Zoom in">+</button>

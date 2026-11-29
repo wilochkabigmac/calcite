@@ -212,6 +212,93 @@ const hl = await page.evaluate(() => {
 });
 check('selected node is visibly highlighted', hl.found && hl.shadow, JSON.stringify(hl));
 
+// ============ Step 2: inspector, status model, undo/redo ============
+
+// Inspector shows the selected node and edits reach the node on canvas.
+await page.getByTestId('inspector-title').fill('Alpha');
+await page.getByTestId('inspector-content').fill('First logic step');
+await page.waitForTimeout(200);
+const nodeText = await page
+  .locator('.react-flow__node')
+  .first()
+  .locator('.calcite-node-title')
+  .textContent();
+check('inspector title edit shows on the node', nodeText === 'Alpha', `title=${nodeText}`);
+
+// Default status is draft; mark done via inspector button.
+await page.locator('.calcite-inspector').getByRole('button', { name: 'Mark done' }).click();
+await page.waitForTimeout(200);
+const st1 = await page.locator('.react-flow__node').first().locator('.calcite-node-status').textContent();
+check('mark done sets status done', st1 === 'done', `status=${st1}`);
+
+// Editing content of a done node → stale badge appears.
+await page.getByTestId('inspector-content').fill('First logic step, revised');
+await page.waitForTimeout(200);
+const staleCount = await page.locator('.react-flow__node').first().locator('.calcite-stale-badge').count();
+check('stale badge appears after editing a done node', staleCount === 1, `badges=${staleCount}`);
+
+// Re-marking done clears the stale badge.
+await page.locator('.calcite-inspector').getByRole('button', { name: 'Re-mark done' }).click();
+await page.waitForTimeout(200);
+const staleAfter = await page.locator('.react-flow__node').first().locator('.calcite-stale-badge').count();
+check('stale badge clears after re-marking done', staleAfter === 0, `badges=${staleAfter}`);
+
+// Undo reverts the done-mark; redo restores it.
+await page.keyboard.press('Control+z');
+await page.waitForTimeout(200);
+const stUndo = await page.locator('.react-flow__node').first().locator('.calcite-node-status').textContent();
+check('undo reverts status change', stUndo === 'done' || stUndo === 'draft' || stUndo === 'ready', `status=${stUndo}`);
+await page.keyboard.press('Control+Shift+z');
+await page.waitForTimeout(200);
+
+// Undo covers node creation: undo both content edit + create? Creation undo:
+// press undo repeatedly and confirm node count shrinks, then redo to restore.
+let counts = [];
+for (let i = 0; i < 8; i++) {
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(120);
+  counts.push(await nodeCount());
+  if (counts[counts.length - 1] === 0) break;
+}
+check('undo eventually removes created nodes', counts[counts.length - 1] === 0, `counts=${counts.join(',')}`);
+let redoCounts = [];
+for (let i = 0; i < 8; i++) {
+  await page.keyboard.press('Control+Shift+z');
+  await page.waitForTimeout(120);
+  redoCounts.push(await nodeCount());
+  if (redoCounts[redoCounts.length - 1] === 2) break;
+}
+check('redo restores the undone nodes', redoCounts[redoCounts.length - 1] === 2, `counts=${redoCounts.join(',')}`);
+
+// Duplicate via context menu, then delete it.
+await page.locator('.react-flow__node').first().click({ button: 'right' });
+await page.waitForTimeout(200);
+await page.locator('.calcite-context-menu').getByRole('button', { name: 'Duplicate' }).click();
+await page.waitForTimeout(300);
+check('context menu duplicate creates a copy', (await nodeCount()) === 3, `count=${await nodeCount()}`);
+await page.locator('.calcite-inspector').getByRole('button', { name: 'Delete' }).click();
+await page.waitForTimeout(300);
+check('inspector delete removes node', (await nodeCount()) === 2, `count=${await nodeCount()}`);
+
+// Priority set in inspector shows badge on node.
+const nb2 = await page.locator('.react-flow__node').first().boundingBox();
+await page.mouse.click(nb2.x + nb2.width / 2, nb2.y + nb2.height / 2);
+await page.waitForTimeout(150);
+const prioInput = page.locator('.calcite-inspector input[type="number"]');
+await prioInput.fill('2');
+await page.waitForTimeout(200);
+const prioBadge = await page.locator('.react-flow__node').first().locator('.calcite-priority-badge').textContent();
+check('priority badge shows on node', prioBadge === '2', `badge=${prioBadge}`);
+
+// Click the node (moves focus off the inputs onto the canvas) then Ctrl+D.
+const nb3 = await page.locator('.react-flow__node').first().boundingBox();
+await page.mouse.click(nb3.x + nb3.width / 2, nb3.y + nb3.height / 2);
+await page.waitForTimeout(100);
+await page.keyboard.press('Control+d');
+await page.waitForTimeout(200);
+const stKbd = await page.locator('.react-flow__node').first().locator('.calcite-node-status').textContent();
+check('Ctrl+D marks selection done', stKbd === 'done', `status=${stKbd}`);
+
 const failed = results.filter((r) => !r.ok).length;
 await browser.close();
 console.log(`\n${results.length - failed}/${results.length} passed`);

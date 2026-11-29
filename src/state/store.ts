@@ -1,16 +1,18 @@
 import { create } from 'zustand';
 import type {
+  CalciteNode,
   CalciteNodeType,
   Config,
   EdgePath,
   EdgeType,
   NodeShape,
+  NodeStatus,
   ProjectMeta,
   SheetFile,
   Theme,
 } from '../types';
+import { contentHashOf, uuid } from '../types';
 import { api } from '../io/api';
-import { uuid } from '../types';
 
 // Zustand store: app shell state (PLAN.md §7 src/state).
 // Sheets are cached in memory after first open; edits mark them dirty and a
@@ -45,6 +47,14 @@ interface CalciteState {
   nodeTool: NodeToolDefaults;
   arrowTool: ArrowToolDefaults;
 
+  selectedNodeIds: Set<string>;
+  selectedEdgeId: string | null;
+  inspectorFocus: { field: 'title' | 'content'; nonce: number } | null;
+
+  setSelectedNodes: (ids: Set<string>) => void;
+  setSelectedEdge: (id: string | null) => void;
+  focusInspector: (field: 'title' | 'content') => void;
+
   setView: (view: View) => void;
   setTool: (tool: Tool) => void;
   setNodeTool: (patch: Partial<NodeToolDefaults>) => void;
@@ -68,11 +78,45 @@ interface CalciteState {
     mutate: (draft: SheetFile) => SheetFile,
   ) => void;
   flushSheet: (sheetId: string) => Promise<void>;
+
+  // Node actions (Step 2)
+  updateNode: (id: string, patch: Partial<CalciteNode>) => void;
+  setStatus: (ids: string[], status: NodeStatus) => void;
+  markDone: (ids: string[]) => void;
+  duplicateNodes: (ids: string[]) => void;
+  deleteNodes: (ids: string[]) => void;
+
+  // Undo/redo (snapshot-based per PLAN.md Step 2)
+  undo: () => Promise<void>;
+  redo: () => Promise<void>;
+  canUndo: () => boolean;
+  canRedo: () => boolean;
 }
 
 const saveTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 type GetState = () => CalciteState;
+
+// --- undo/redo (snapshot-based, per PLAN.md Step 2) ---
+interface UndoStore {
+  undo: SheetFile[];
+  redo: SheetFile[];
+  lastPush: number;
+}
+const undoStacks = new Map<string, UndoStore>();
+const UNDO_COALESCE_MS = 400;
+const UNDO_CAP = 500;
+let applyingHistory = false;
+
+function pushUndo(before: SheetFile, stack: UndoStore) {
+  const now = Date.now();
+  if (now - stack.lastPush > UNDO_COALESCE_MS) {
+    stack.undo.push(before);
+    if (stack.undo.length > UNDO_CAP) stack.undo.shift();
+    stack.redo = [];
+  }
+  stack.lastPush = now;
+}
 
 function scheduleSave(sheetId: string, get: GetState) {
   const prev = saveTimers.get(sheetId);
@@ -105,6 +149,15 @@ export const useStore = create<CalciteState>((set, get) => ({
   tool: 'select',
   nodeTool: { type: 'logic', shape: 'rect', color: null },
   arrowTool: { edgeType: 'depends-on', path: 'curved' },
+
+  selectedNodeIds: new Set<string>(),
+  selectedEdgeId: null,
+  inspectorFocus: null,
+
+  setSelectedNodes: (ids) => set({ selectedNodeIds: ids, selectedEdgeId: null }),
+  setSelectedEdge: (id) => set({ selectedEdgeId: id, selectedNodeIds: new Set() }),
+  focusInspector: (field) =>
+    set((s) => ({ inspectorFocus: { field, nonce: (s.inspectorFocus?.nonce ?? 0) + 1 } })),
 
   setView: (view) => set({ view }),
   setTool: (tool) => set({ tool }),
@@ -260,6 +313,14 @@ export const useStore = create<CalciteState>((set, get) => ({
   },
 
   updateSheet: (sheetId, mutate) => {
+    if (!applyingHistory) {
+      const before = get().sheets[sheetId];
+      if (before) {
+        const stack = undoStacks.get(sheetId) ?? { undo: [], redo: [], lastPush: 0 };
+        undoStacks.set(sheetId, stack);
+        pushUndo(before, stack);
+      }
+    }
     set((s) => {
       const sheet = s.sheets[sheetId];
       if (!sheet) return s;
@@ -282,6 +343,119 @@ export const useStore = create<CalciteState>((set, get) => ({
     } catch (e) {
       set({ error: String(e) });
     }
+  },
+
+  // ---------- node actions ----------
+
+  updateNode: (id, patch) => {
+    const sheetId = get().activeSheetId;
+    if (!sheetId) return;
+    get().updateSheet(sheetId, (draft) => ({
+      ...draft,
+      nodes: draft.nodes.map((n) =>
+        n.id === id ? { ...n, ...patch, updatedAt: new Date().toISOString() } : n,
+      ),
+    }));
+  },
+
+  setStatus: (ids, status) => {
+    const sheetId = get().activeSheetId;
+    if (!sheetId) return;
+    const idSet = new Set(ids);
+    const now = new Date().toISOString();
+    get().updateSheet(sheetId, (draft) => ({
+      ...draft,
+      nodes: draft.nodes.map((n) => {
+        if (!idSet.has(n.id)) return n;
+        // R table: done/prompted stamp a content hash; user-set ready/rework
+        // clears it (the node is in play again); reset → draft, no hash.
+        if (status === 'done' || status === 'prompted') {
+          return { ...n, status, statusHash: contentHashOf(n.content), updatedAt: now };
+        }
+        if (status === 'draft') {
+          return { ...n, status, statusHash: null, changeRequests: [], updatedAt: now };
+        }
+        return { ...n, status, statusHash: null, updatedAt: now };
+      }),
+    }));
+  },
+
+  markDone: (ids) => get().setStatus(ids, 'done'),
+
+  duplicateNodes: (ids) => {
+    const sheetId = get().activeSheetId;
+    if (!sheetId) return;
+    const idSet = new Set(ids);
+    const now = new Date().toISOString();
+    get().updateSheet(sheetId, (draft) => {
+      const copies = draft.nodes
+        .filter((n) => idSet.has(n.id))
+        .map((n) => ({
+          ...n,
+          id: uuid(),
+          status: 'draft' as const,
+          statusHash: null,
+          changeRequests: [],
+          position: { x: n.position.x + 30, y: n.position.y + 30 },
+          createdAt: now,
+          updatedAt: now,
+        }));
+      return { ...draft, nodes: [...draft.nodes, ...copies] };
+    });
+  },
+
+  deleteNodes: (ids) => {
+    const sheetId = get().activeSheetId;
+    if (!sheetId) return;
+    const idSet = new Set(ids);
+    get().updateSheet(sheetId, (draft) => ({
+      ...draft,
+      nodes: draft.nodes.filter((n) => !idSet.has(n.id)),
+      edges: draft.edges.filter((e) => !idSet.has(e.source) && !idSet.has(e.target)),
+    }));
+    set({ selectedNodeIds: new Set(), selectedEdgeId: null });
+  },
+
+  // ---------- undo/redo ----------
+
+  undo: async () => {
+    const sheetId = get().activeSheetId;
+    if (!sheetId) return;
+    const stack = undoStacks.get(sheetId);
+    if (!stack?.undo.length) return;
+    const current = get().sheets[sheetId];
+    if (!current) return;
+    const prev = stack.undo.pop()!;
+    stack.redo.push(current);
+    applyingHistory = true;
+    set((s) => ({ sheets: { ...s.sheets, [sheetId]: prev } }));
+    applyingHistory = false;
+    await get().flushSheet(sheetId);
+  },
+
+  redo: async () => {
+    const sheetId = get().activeSheetId;
+    if (!sheetId) return;
+    const stack = undoStacks.get(sheetId);
+    if (!stack?.redo.length) return;
+    const current = get().sheets[sheetId];
+    if (!current) return;
+    const next = stack.redo.pop()!;
+    stack.undo.push(current);
+    applyingHistory = true;
+    set((s) => ({ sheets: { ...s.sheets, [sheetId]: next } }));
+    applyingHistory = false;
+    await get().flushSheet(sheetId);
+  },
+
+  canUndo: () => {
+    const sheetId = get().activeSheetId;
+    return !!sheetId && !!undoStacks.get(sheetId)?.undo.length;
+  },
+
+  canRedo: () => {
+    const sheetId = get().activeSheetId;
+    return !!sheetId && !!undoStacks.get(sheetId)?.redo.length;
   },
 }));
 

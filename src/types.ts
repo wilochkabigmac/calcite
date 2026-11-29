@@ -1,3 +1,5 @@
+import { sha256 } from './hash';
+
 // Canonical Calcite schemas — mirrors docs/PLAN.md §R exactly.
 // IDs are UUID v4, generated at creation, never positional (ground rule 5).
 
@@ -118,6 +120,14 @@ export interface Config {
   activePresetId: string | null;
   promptTemplateOverride: string | null;
   presets: LlmPreset[];
+}
+
+export const contentHashOf = (content: string): string => sha256(content);
+
+// Derived stale (PLAN.md §R): `stale` is never stored — computed from the
+// hash stamp vs current content.
+export function isStale(node: CalciteNode): boolean {
+  return node.statusHash !== null && sha256(node.content) !== node.statusHash;
 }
 
 export function newCalciteNode(
