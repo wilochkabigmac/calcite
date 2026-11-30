@@ -167,6 +167,7 @@ Recorded during Steps 0–7; Windows entries verified via the CI matrix (Step 7)
 | 3 | Keychain | secret-service via keyring `sync-secret-service` (needs a running secret service, e.g. gnome-keyring) | keyring `windows-native` (Credential Manager) | single keyring crate, per-OS features |
 | 4 | Distribution | AppImage + .deb; AppImage needs FUSE2 at runtime; deb depends auto-computed (webkit2gtk-4.1) | NSIS installer + zipped portable exe (raw binary, WebView2 auto-installs) | CI matrix + PKGBUILDs |
 | 5 | Font/UI metrics | WebKitGTK renders slightly wider text; node minimums sized for the wider case | WebView2 slightly tighter; same layout holds | no action; minimums cover both |
+| 6 | Building under makepkg (Arch) | makepkg.conf enables LTO by default → ring's C/asm compiles broken → undefined `ring_core_*` at link (also needs perl) | n/a | `options=('!lto')` + `perl` in makedepends (`packaging/arch/calcite-git`) |
 
 ### R. Backend (Tauri) command list
 
