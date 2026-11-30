@@ -14,6 +14,9 @@ optdepends=('gnome-keyring: secret service backend for stored LLM API keys')
 makedepends=('git' 'nodejs' 'npm' 'rust' 'clang' 'perl' 'pkgconf')
 provides=('calcite')
 conflicts=('calcite' 'calcite-bin')
+# makepkg.conf's LTO breaks ring's C/asm compilation (undefined
+# ring_core_* symbols at link time) — build with LTO off.
+options=('!lto')
 source=("${pkgname}::git+${url}.git#branch=main")
 sha256sums=('SKIP')
 
