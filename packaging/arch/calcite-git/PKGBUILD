@@ -11,7 +11,7 @@ url="https://github.com/wilochkabigmac/calcite"
 license=('MIT')
 depends=('gtk3' 'webkit2gtk-4.1')
 optdepends=('gnome-keyring: secret service backend for stored LLM API keys')
-makedepends=('git' 'nodejs' 'npm' 'rust' 'clang' 'pkgconf')
+makedepends=('git' 'nodejs' 'npm' 'rust' 'clang' 'perl' 'pkgconf')
 provides=('calcite')
 conflicts=('calcite' 'calcite-bin')
 source=("${pkgname}::git+${url}.git#branch=main")
