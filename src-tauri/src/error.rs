@@ -1,4 +1,3 @@
-use serde::ser::SerializeStruct;
 use serde::{Serialize, Serializer};
 
 /// Single error type for all Tauri commands (PLAN.md §6: `Result<T, AppError>`).
@@ -18,10 +17,10 @@ impl Serialize for AppError {
     where
         S: Serializer,
     {
-        let mut s = serializer.serialize_struct("AppError", 2)?;
-        s.serialize_field("kind", "AppError")?;
-        s.serialize_field("message", &self.0)?;
-        s.end()
+        // Plain string: Tauri rejects the invoke promise with this value, so
+        // the frontend's String(e) shows the real message (a struct here
+        // rendered as "[object Object]" in the error bar).
+        serializer.serialize_str(&self.0)
     }
 }
 

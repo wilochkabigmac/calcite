@@ -218,6 +218,9 @@ export const useStore = create<CalciteState>((set, get) => ({
   closePrompt: () => set({ view: 'work', promptResult: null }),
 
   loadHistory: async () => {
+    // History is per-project (session-scoped in Rust); without a project
+    // open this would just error — skip instead (launch-time popup fix).
+    if (!get().current) return;
     try {
       const { entries, corrupt } = (await api.listHistory()) as {
         entries: PromptEntry[];
@@ -376,7 +379,8 @@ export const useStore = create<CalciteState>((set, get) => ({
       const root = await api.defaultProjectsRoot();
       const withRoot = { ...config, defaultRoot: config.defaultRoot ?? root };
       set({ config: withRoot, ready: true });
-      void get().loadHistory();
+      // History is session-scoped (per project) — loaded on project
+      // open/create, not here (this was the launch-time error popup).
     } catch (e) {
       set({ error: String(e), ready: true });
     }
@@ -452,6 +456,7 @@ export const useStore = create<CalciteState>((set, get) => ({
     };
     set({ config, current: meta, sheets: {} });
     await api.saveConfig(config);
+    await get().loadHistory();
     await get().setActiveSheet(meta.manifest.sheets[0].sheetId);
   },
 
@@ -474,6 +479,7 @@ export const useStore = create<CalciteState>((set, get) => ({
     };
     set({ config, current: meta, sheets: {}, activeSheetId: null });
     await api.saveConfig(config);
+    await get().loadHistory();
     await get().setActiveSheet(meta.manifest.sheets[0].sheetId);
   },
 
