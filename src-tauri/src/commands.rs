@@ -368,6 +368,21 @@ pub async fn download_attachment(
     download_to_asset(&session, attachment).await
 }
 
+/// Persist a pasted/clipboard image (base64 from the webview) into assets/.
+#[tauri::command]
+pub fn save_image_asset(
+    state: State<AppState>,
+    name: String,
+    base64_data: String,
+) -> AppResult<Value> {
+    let session = require_session(&state)?;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(&base64_data)
+        .map_err(|e| AppError(format!("Bad image data: {e}")))?;
+    let asset_file = write_asset(&session, &name, &bytes)?;
+    Ok(json!({ "assetFile": asset_file, "state": "asset" }))
+}
+
 #[tauri::command]
 pub fn read_attachment_bytes(
     state: State<AppState>,
@@ -415,11 +430,17 @@ pub fn reveal_in_file_manager(path: String) -> AppResult<()> {
         .map_err(|e| AppError(format!("Reveal failed: {e}")))
 }
 
-/// Open a file with the platform default application.
+/// Open a file with the platform default application; URLs open in the
+/// browser (the opener plugin routes both).
 #[tauri::command]
 pub fn open_path_external(path: String) -> AppResult<()> {
-    tauri_plugin_opener::open_path(path, None::<&str>)
-        .map_err(|e| AppError(format!("Open failed: {e}")))
+    if path.starts_with("http://") || path.starts_with("https://") {
+        tauri_plugin_opener::open_url(path, None::<&str>)
+            .map_err(|e| AppError(format!("Open failed: {e}")))
+    } else {
+        tauri_plugin_opener::open_path(path, None::<&str>)
+            .map_err(|e| AppError(format!("Open failed: {e}")))
+    }
 }
 
 // ---------- prompt history (Step 3 / Step 4) ----------

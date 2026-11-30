@@ -158,9 +158,11 @@ export const CalciteNodeView = memo(function CalciteNodeView({
       ? node.size.h - PAD.y * 2
       : Math.max(30, node.size.h * shapeFactor - PAD.y * 2);
 
+  const bareMedia = node.type === 'media' && node.mediaOnly && node.attachments.length > 0;
+
   return (
     <div
-      className={`calcite-node shape-${node.shape} status-${node.status} type-${node.type} ${editing ? 'editing' : ''}`}
+      className={`calcite-node shape-${node.shape} status-${node.status} type-${node.type} ${editing ? 'editing' : ''} ${bareMedia ? 'media-only' : ''}`}
       style={{ width: node.size.w, height: node.size.h }}
     >
       {node.shape === 'diamond' && (
@@ -179,7 +181,7 @@ export const CalciteNodeView = memo(function CalciteNodeView({
         </svg>
       )}
       <Handle type="target" position={Position.Top} />
-      {node.priority != null && (
+      {node.priority != null && !bareMedia && (
         <span
           className="calcite-priority-badge"
           title={`Priority ${node.priority}`}
@@ -187,6 +189,15 @@ export const CalciteNodeView = memo(function CalciteNodeView({
           {node.priority}
         </span>
       )}
+      {bareMedia ? (
+        // Media-only: the node IS the image/file — no title, status pill,
+        // type label, or content. The selection ring and handles still
+        // follow the shape (the card stays unclipped for them).
+        <div className="calcite-node-body calcite-bare-body">
+          <MediaBody node={node} />
+        </div>
+      ) : (
+      <>
       <div className="calcite-node-body" style={{ width: bodyW, height: bodyH }}>
       <div className="calcite-node-header">
         {editing ? (
@@ -273,7 +284,7 @@ export const CalciteNodeView = memo(function CalciteNodeView({
       {node.type === 'media' && !editingContent && (
         node.attachments.length ? (
           <div className="calcite-media-body nodrag nowheel" data-testid="media-body">
-            <MediaBody node={node} att={node.attachments[0]} />
+            <MediaBody node={node} />
           </div>
         ) : (
           <div className="calcite-node-media-placeholder">
@@ -284,7 +295,13 @@ export const CalciteNodeView = memo(function CalciteNodeView({
       {node.type !== 'media' && node.attachments.length > 0 && (
         <div className="calcite-att-chips nodrag">
           {node.attachments.map((a) => (
-            <span key={a.id} className={`calcite-att-chip state-${a.state}`} title={attachmentName(a)}>
+            <span
+              key={a.id}
+              className={`calcite-att-chip state-${a.state}`}
+              title={attachmentName(a)}
+              data-att-id={a.id}
+              data-node-id={node.id}
+            >
               📎 {attachmentName(a)}
             </span>
           ))}
@@ -295,6 +312,8 @@ export const CalciteNodeView = memo(function CalciteNodeView({
       )}
       <div className="calcite-node-type">{node.type}</div>
       </div>
+      </>
+      )}
       <Handle type="source" position={Position.Bottom} />
     </div>
   );

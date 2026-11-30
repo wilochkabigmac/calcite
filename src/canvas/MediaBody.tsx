@@ -1,7 +1,9 @@
-// Media body (PLAN.md Step 5): renders a media node's primary attachment.
-// Images/GIFs inline (resizable via the node's outline resize), .txt/.md
-// read-only text preview, URLs rendered directly, other files as a chip
-// with open-externally. Read failures flip the attachment to `broken`.
+// Media body (PLAN.md Step 5 + extensions): renders a media node's
+// attachments. ALL of them (fix: only the first used to show) stacked as a
+// gallery. Images/GIFs inline with the node auto-sized to the first image's
+// aspect ratio; .txt/.md read-only text preview; URLs rendered directly;
+// other files as chips with open-externally. Read failures flip the
+// attachment to `broken`.
 import { useEffect, useState } from 'react';
 import { resolveDisplaySrc, readTextPreview } from '../io/attachments';
 import { api } from '../io/api';
@@ -9,7 +11,28 @@ import { attachmentName } from '../types';
 import { useStore } from '../state/store';
 import type { Attachment, CalciteNode } from '../types';
 
-export function MediaBody({ node, att }: { node: CalciteNode; att: Attachment }) {
+// Auto-size bookkeeping: each (node, attachment) pair is sized exactly once
+// so a later manual resize never snaps back on re-render.
+const sizedFor = new Set<string>();
+
+export function MediaBody({ node }: { node: CalciteNode }) {
+  return (
+    <div className="calcite-media-gallery" data-testid="media-gallery">
+      {node.attachments.map((att) => (
+        <div
+          key={att.id}
+          className="calcite-media-item"
+          data-att-id={att.id}
+          data-node-id={node.id}
+        >
+          <MediaItem node={node} att={att} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function MediaItem({ node, att }: { node: CalciteNode; att: Attachment }) {
   const updateNode = useStore((s) => s.updateNode);
 
   const markBroken = () => {
@@ -30,7 +53,7 @@ export function MediaBody({ node, att }: { node: CalciteNode; att: Attachment })
   }
 
   if (att.kind === 'image' || att.kind === 'gif') {
-    return <MediaImage att={att} onFail={markBroken} />;
+    return <MediaImage node={node} att={att} onFail={markBroken} />;
   }
 
   if (att.kind === 'textfile') {
@@ -38,7 +61,7 @@ export function MediaBody({ node, att }: { node: CalciteNode; att: Attachment })
   }
 
   // otherfile / url-as-file: chip with open-externally.
-  const currentPath = useStore((s) => s.current?.path ?? '');
+  const currentPath = useStore.getState().current?.path ?? '';
   return (
     <button
       className="calcite-media-filechip nodrag"
@@ -62,7 +85,16 @@ export function MediaBody({ node, att }: { node: CalciteNode; att: Attachment })
   );
 }
 
-function MediaImage({ att, onFail }: { att: Attachment; onFail: () => void }) {
+function MediaImage({
+  node,
+  att,
+  onFail,
+}: {
+  node: CalciteNode;
+  att: Attachment;
+  onFail: () => void;
+}) {
+  const updateNode = useStore((s) => s.updateNode);
   const [src, setSrc] = useState<string | null>(
     att.source === 'url' && att.url ? att.url : null,
   );
@@ -80,6 +112,22 @@ function MediaImage({ att, onFail }: { att: Attachment; onFail: () => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [att.source, att.path, att.assetFile, att.url]);
 
+  // Auto-size once per (node, attachment): fit the image's aspect ratio at a
+  // sensible size — max side 480 px, never below the node minimums.
+  const onLoaded = (img: HTMLImageElement) => {
+    const key = `${node.id}:${att.id}`;
+    if (sizedFor.has(key)) return;
+    sizedFor.add(key);
+    const natW = img.naturalWidth || 220;
+    const natH = img.naturalHeight || 120;
+    const scale = Math.min(1, 480 / Math.max(natW, natH));
+    const w = Math.max(60, Math.round(natW * scale));
+    const h = Math.max(40, Math.round(natH * scale));
+    if (w !== node.size.w || h !== node.size.h) {
+      updateNode(node.id, { size: { w, h } });
+    }
+  };
+
   if (!src) {
     return <div className="calcite-media-loading">loading…</div>;
   }
@@ -90,6 +138,7 @@ function MediaImage({ att, onFail }: { att: Attachment; onFail: () => void }) {
       alt={attachmentName(att)}
       draggable={false}
       onError={onFail}
+      onLoad={(e) => onLoaded(e.currentTarget)}
       data-testid="media-img"
     />
   );

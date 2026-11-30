@@ -23,13 +23,14 @@ import {
 import '@xyflow/react/dist/style.css';
 import { useStore } from '../state/store';
 import { newCalciteEdge, newCalciteNode } from '../types';
-import type { CalciteNode, CalciteEdge, EdgePath, NodeShape, SheetFile } from '../types';
+import type { CalciteNode, CalciteEdge, EdgePath, NodeShape, SheetFile, Attachment } from '../types';
 import {
   CalciteNodeView,
   type CalciteRFNode,
 } from './CalciteNodeView';
 import { NodeSettings, GearIcon } from './NodeSettings';
-import { attachmentFromFilePath } from '../io/attachments';
+import { attachmentFromAssetFile, attachmentFromFilePath, bytesToBase64, extFromImageMime } from '../io/attachments';
+import { api } from '../io/api';
 
 const nodeTypes = { calcite: CalciteNodeView };
 const MIN_PREVIEW = 30;
@@ -134,10 +135,17 @@ function CanvasInner() {
   const undo = useStore((s) => s.undo);
   const redo = useStore((s) => s.redo);
   const openReview = useStore((s) => s.openReview);
+  const setError = useStore((s) => s.setError);
+  const updateNode = useStore((s) => s.updateNode);
 
   const { screenToFlowPosition, setViewport, getViewport, getNodes } = useReactFlow();
 
-  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    /** Set when the menu was opened ON an attachment chip. */
+    att?: { nodeId: string; attId: string };
+  } | null>(null);
 
   // Hover-driven per-node gear → settings popover (PLAN.md §R Editing).
   // The gear is always mounted but hidden; its position is driven directly
@@ -907,6 +915,17 @@ function CanvasInner() {
     if (!el) return;
     const onContextMenu = (e: MouseEvent) => {
       e.preventDefault();
+      // Right-click ON an attachment chip → attachment menu (reveal, open,
+      // localize, remove) instead of the node menu.
+      const attEl = (e.target as Element).closest<HTMLElement>('[data-att-id]');
+      if (attEl) {
+        setContextMenu({
+          x: e.clientX,
+          y: e.clientY,
+          att: { nodeId: attEl.dataset.nodeId!, attId: attEl.dataset.attId! },
+        });
+        return;
+      }
       const id = nodeAtPoint(e.clientX, e.clientY);
       if (!id) {
         setContextMenu(null);
@@ -1034,6 +1053,50 @@ function CanvasInner() {
     };
   }, [screenToFlowPosition]);
 
+  // Image paste (Ctrl+V): an image in the system clipboard becomes a media
+  // node at the viewport center — the bytes are saved straight into assets/
+  // (Rust command), so pasted images are localized from the start. Ignored
+  // while typing in a field; no clipboard image → default paste behaviour.
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const t = e.target;
+      if (t instanceof HTMLElement && t.closest('input, textarea, [contenteditable="true"]')) return;
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of items) {
+        if (!item.type.startsWith('image/')) continue;
+        e.preventDefault();
+        void (async () => {
+          try {
+            const file = item.getAsFile();
+            if (!file) return;
+            const buf = await file.arrayBuffer();
+            const b64 = bytesToBase64(new Uint8Array(buf));
+            const ext = extFromImageMime(item.type);
+            const { assetFile } = await api.saveImageAsset(`pasted.${ext}`, b64);
+            const el = wrapperRef.current;
+            if (!el) return;
+            const r = el.getBoundingClientRect();
+            const jiggle = () => Math.random() * 60 - 30;
+            const center = screenToFlowPosition({
+              x: r.left + r.width / 2 + jiggle(),
+              y: r.top + r.height / 2 + jiggle(),
+            });
+            useStore.getState().createMediaNode(
+              center,
+              attachmentFromAssetFile(assetFile, item.type.includes('gif') ? 'gif' : 'image'),
+            );
+          } catch (err) {
+            setError(String(err));
+          }
+        })();
+        break;
+      }
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [screenToFlowPosition, setError]);
+
   const zoomBy = useCallback(
     (factor: number) => {
       const vp = getViewport();
@@ -1108,7 +1171,72 @@ function CanvasInner() {
           style={{ left: marquee.left, top: marquee.top, width: marquee.w, height: marquee.h }}
         />
       )}
-      {contextMenu && (
+      {contextMenu?.att && (() => {
+        // Attachment menu (right-click on a chip): reveal / open / localize /
+        // remove for THAT attachment.
+        const { nodeId, attId } = contextMenu.att;
+        const owner = sheet.nodes.find((n) => n.id === nodeId);
+        const att = owner?.attachments.find((a) => a.id === attId);
+        if (!owner || !att) return null;
+        const projectPath = useStore.getState().current?.path ?? '';
+        const patch = (a: Partial<Attachment>) =>
+          updateNode(nodeId, {
+            attachments: owner.attachments.map((x) => (x.id === attId ? { ...x, ...a } : x)),
+          });
+        const remove = () =>
+          updateNode(nodeId, { attachments: owner.attachments.filter((x) => x.id !== attId) });
+        const revealTarget =
+          att.source === 'asset' && att.assetFile
+            ? `${projectPath}/assets/${att.assetFile}`
+            : att.path ?? null;
+        const close = () => setContextMenu(null);
+        return (
+          <div className="calcite-context-menu calcite-att-menu" style={{ left: contextMenu.x, top: contextMenu.y }}>
+            <div className="calcite-context-menu-header">
+              📎 {owner.title || 'Untitled'}
+            </div>
+            {revealTarget && (
+              <button data-testid="att-menu-reveal" onClick={() => {
+                void api.revealInFileManager(revealTarget).catch((e) => setError(String(e)));
+                close();
+              }}>
+                Reveal in file manager
+              </button>
+            )}
+            {att.url && (
+              <button data-testid="att-menu-open-link" onClick={() => {
+                void api.openPathExternal(att.url!).catch((e) => setError(String(e)));
+                close();
+              }}>
+                Open link in browser
+              </button>
+            )}
+            {att.path && (
+              <button onClick={() => {
+                void api.openPathExternal(att.path!).catch((e) => setError(String(e)));
+                close();
+              }}>
+                Open externally
+              </button>
+            )}
+            {att.state !== 'asset' && att.state !== 'broken' && (
+              <button data-testid="att-menu-copy-in" onClick={() => {
+                void (att.source === 'path'
+                  ? api.localizeAttachment(att)
+                  : api.downloadAttachment(att)
+                ).then((u) => patch(u as Partial<Attachment>)).catch((e) => setError(String(e)));
+                close();
+              }}>
+                Copy into project
+              </button>
+            )}
+            <button className="danger" data-testid="att-menu-remove" onClick={() => { remove(); close(); }}>
+              Remove attachment
+            </button>
+          </div>
+        );
+      })()}
+      {contextMenu && !contextMenu.att && (
         <div
           className="calcite-context-menu"
           style={{ left: contextMenu.x, top: contextMenu.y }}

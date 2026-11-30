@@ -32,6 +32,7 @@ pub fn run() {
             commands::localize_attachment,
             commands::download_attachment,
             commands::read_attachment_bytes,
+            commands::save_image_asset,
             commands::read_text_file_preview,
             commands::reveal_in_file_manager,
             commands::open_path_external,

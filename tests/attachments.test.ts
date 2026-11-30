@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { kindForFile, attachmentFromFilePath, attachmentFromUrl, resolveDisplaySrc } from '../src/io/attachments';
+import { kindForFile, attachmentFromFilePath, attachmentFromUrl, resolveDisplaySrc, bytesToBase64, extFromImageMime, attachmentFromAssetFile } from '../src/io/attachments';
 import { attachmentName } from '../src/types';
 import type { Attachment } from '../src/types';
 
@@ -79,5 +79,29 @@ describe('resolveDisplaySrc', () => {
     readAttachmentBytes.mockRejectedValue(new Error('no such file'));
     const att = attachmentFromFilePath('/gone/pic.png');
     expect(await resolveDisplaySrc(att)).toBeNull();
+  });
+});
+
+describe('paste helpers', () => {
+  it('bytesToBase64 encodes chunked (matches atob round-trip)', () => {
+    const bytes = Uint8Array.from({ length: 5000 }, (_, i) => i % 256);
+    const b64 = bytesToBase64(bytes);
+    const back = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    expect(back).toEqual(bytes);
+  });
+
+  it('extFromImageMime maps jpeg→jpg, keeps the rest', () => {
+    expect(extFromImageMime('image/jpeg')).toBe('jpg');
+    expect(extFromImageMime('image/png')).toBe('png');
+    expect(extFromImageMime('image/gif')).toBe('gif');
+    expect(extFromImageMime('image/webp')).toBe('webp');
+  });
+
+  it('attachmentFromAssetFile builds a self-contained asset attachment', () => {
+    const att = attachmentFromAssetFile('p4st3-pasted.png', 'image');
+    expect(att.source).toBe('asset');
+    expect(att.state).toBe('asset');
+    expect(att.kind).toBe('image');
+    expect(att.assetFile).toBe('p4st3-pasted.png');
   });
 });

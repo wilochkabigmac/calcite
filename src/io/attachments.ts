@@ -136,3 +136,26 @@ export async function pickFilePath(): Promise<string | null> {
     return null;
   }
 }
+
+// ---- clipboard paste (images) ----
+
+// An already-localized asset (pasted images are saved into assets/ on paste).
+export function attachmentFromAssetFile(assetFile: string, kind: AttachmentKind): Attachment {
+  return newAttachment({ source: 'asset', assetFile, kind });
+}
+
+// Base64 without the secure-context-only btoa streaming pitfalls; chunked so
+// large images don't blow the argument limit.
+export function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const CHUNK = 0x8000;
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+  }
+  return btoa(binary);
+}
+
+export function extFromImageMime(mime: string): string {
+  const sub = mime.split('/')[1] ?? 'png';
+  return sub === 'jpeg' ? 'jpg' : sub;
+}

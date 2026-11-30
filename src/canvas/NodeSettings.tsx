@@ -297,6 +297,18 @@ export function NodeSettings({
         </div>
       )}
 
+      {node.type === 'media' && (
+        <label className="calcite-settings-check" title="Hide title/status/type chrome — the node is just the image or file, still connectable and resizable">
+          <input
+            type="checkbox"
+            checked={node.mediaOnly}
+            data-testid="media-only-toggle"
+            onChange={(e) => updateNode(node.id, { mediaOnly: e.target.checked })}
+          />
+          Media only (bare image)
+        </label>
+      )}
+
       <AttachmentsSection node={node} />
 
       <div className="calcite-settings-actions">

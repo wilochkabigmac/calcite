@@ -99,6 +99,8 @@ page.on('console', (m) => {
           return { base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', mime: 'image/png' };
         case 'read_text_file_preview':
           return { text: '# seeded md', truncated: false };
+        case 'save_image_asset':
+          return { assetFile: `p4st3-${args.name}`, state: 'asset' };
         case 'reveal_in_file_manager':
         case 'open_path_external':
           return null;
@@ -815,6 +817,96 @@ const brokenChip = await page.evaluate(() => {
   return n?.attachments[0]?.state;
 });
 check('vanished origin file degrades to broken', brokenChip === 'broken', `state=${brokenChip}`);
+
+// ============ Step 5 extensions: paste, media-only, gallery, att menu ============
+
+// 1. Paste an image from the clipboard → a media node with an asset.
+const nodeCountBefore = await page.evaluate(() => window.__calciteStore.getState().sheets[window.__calciteStore.getState().activeSheetId].nodes.length);
+await page.evaluate(() => {
+  const dt = new DataTransfer();
+  const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+  dt.items.add(new File([bytes], 'pasted.png', { type: 'image/png' }));
+  window.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt }));
+});
+await page.waitForTimeout(500);
+const afterPaste = await page.evaluate(() => {
+  const st = window.__calciteStore.getState();
+  const nodes = st.sheets[st.activeSheetId].nodes;
+  const pasted = nodes.find((n) => n.type === 'media' && n.attachments[0]?.assetFile?.includes('p4st3-'));
+  return { count: nodes.length, pasted: !!pasted, src: pasted?.attachments[0]?.source, st: pasted?.attachments[0]?.state };
+});
+check('pasting an image creates a media node', afterPaste.count === nodeCountBefore + 1 && afterPaste.pasted, `count=${afterPaste.count}`);
+check('pasted image is a self-contained asset', afterPaste.src === 'asset' && afterPaste.st === 'asset', `${afterPaste.src}/${afterPaste.st}`);
+
+// 2. Media-only mode: hide chrome, the node is just the image.
+await page.keyboard.press('Escape');
+await page.waitForTimeout(150);
+await page.locator('.react-flow__node').nth(1).hover();
+await page.locator('.calcite-node-gear').click();
+await page.waitForTimeout(150);
+await page.getByTestId('media-only-toggle').check();
+await page.waitForTimeout(300);
+const chromeGone = await page.locator('.react-flow__node').nth(1).evaluate((el) => ({
+  title: !!el.querySelector('.calcite-node-title'),
+  statusPill: !!el.querySelector('.calcite-node-status'),
+  typeLabel: !!el.querySelector('.calcite-node-type'),
+  bare: el.querySelector('.calcite-node')?.className.includes('media-only') ?? false,
+}));
+check('media-only hides title/status/type chrome',
+  chromeGone.bare && !chromeGone.title && !chromeGone.statusPill && !chromeGone.typeLabel,
+  JSON.stringify(chromeGone));
+// Handles stay (the node stays connectable).
+const handleCount = await page.locator('.react-flow__node').nth(1).locator('.react-flow__handle').count();
+check('media-only keeps the arrow connectors', handleCount === 2, `handles=${handleCount}`);
+// Back to chrome via the toggle.
+await page.getByTestId('media-only-toggle').uncheck();
+await page.waitForTimeout(300);
+const restore = await page.locator('.react-flow__node').nth(1).evaluate((el) => ({
+  title: !!el.querySelector('.calcite-node-title'),
+  titleVisible: el.querySelector('.calcite-node-title') ? getComputedStyle(el.querySelector('.calcite-node-title')).visibility : null,
+}));
+console.log('  (restore debug:', JSON.stringify(restore), ')');
+check('unchecking restores the chrome', restore.title && restore.titleVisible !== 'hidden');
+await page.keyboard.press('Escape');
+await page.waitForTimeout(150);
+
+// 3. Multiple attachments render as a gallery (fix: only the first showed).
+await page.evaluate(() => {
+  const st = window.__calciteStore.getState();
+  const sid = st.activeSheetId;
+  st.updateSheet(sid, (d) => ({
+    ...d,
+    nodes: d.nodes.map((n) => n.type === 'media' && n.attachments.length === 1 && n.attachments[0].source === 'asset'
+      ? { ...n, attachments: [...n.attachments, { id: 'att-2', kind: 'image', source: 'asset', assetFile: 'sec0nd-second.png', state: 'asset', width: null, height: null }] }
+      : n),
+  }));
+});
+await page.waitForTimeout(400);
+const galleryItems = await page.evaluate(() => {
+  const st = window.__calciteStore.getState();
+  const sid = st.activeSheetId;
+  const n = st.sheets[sid].nodes.find((m) => m.type === 'media' && m.attachments.length > 1);
+  return n ? document.querySelectorAll(`.react-flow__node[data-id="${n.id}"] .calcite-media-item`).length : 0;
+});
+check('all attachments render (gallery), not just the first', galleryItems === 2, `items=${galleryItems}`);
+
+// 4. Right-click on an attachment chip → attachment menu with Reveal.
+const chipNode = await page.evaluate(() => {
+  const st = window.__calciteStore.getState();
+  const sid = st.activeSheetId;
+  return st.sheets[sid].nodes.find((m) => m.attachments.length === 1 && m.attachments[0].source === 'path')?.id;
+});
+if (chipNode) {
+  const chip = page.locator(`.react-flow__node[data-id="${chipNode}"] .calcite-att-chip`);
+  await chip.click({ button: 'right' });
+  await page.waitForTimeout(200);
+  check('right-click on an attachment opens the attachment menu',
+    await page.locator('.calcite-att-menu').isVisible());
+  await page.getByTestId('att-menu-reveal').click();
+  await page.waitForTimeout(200);
+  check('Reveal closes the menu (open request sent)',
+    !(await page.locator('.calcite-att-menu').isVisible().catch(() => false)));
+}
 
 const failed = results.filter((r) => !r.ok).length;
 await browser.close();

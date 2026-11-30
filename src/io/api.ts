@@ -20,6 +20,7 @@ function normalizeSheet(sheet: SheetFile): SheetFile {
     changeRequests: n.changeRequests ?? [],
     todoDone: n.todoDone ?? [],
     attachments: n.attachments ?? [],
+    mediaOnly: n.mediaOnly ?? false,
     nodeLinks: n.nodeLinks ?? [],
     position: n.position ?? { x: 0, y: 0 },
     size: n.size ?? { w: 220, h: 120 },
@@ -54,6 +55,8 @@ export const api = {
     invoke<Record<string, unknown>>('localize_attachment', { attachment }),
   downloadAttachment: (attachment: unknown) =>
     invoke<Record<string, unknown>>('download_attachment', { attachment }),
+  saveImageAsset: (name: string, base64Data: string) =>
+    invoke<{ assetFile: string; state: string }>('save_image_asset', { name, base64Data }),
   readAttachmentBytes: (file: { path?: string; assetFile?: string }) =>
     invoke<{ base64: string; mime: string }>('read_attachment_bytes', file),
   readTextFilePreview: (path: string) =>

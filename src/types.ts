@@ -48,6 +48,9 @@ export interface CalciteNode {
   // Todo nodes: indices of checked content paragraphs (lines).
   todoDone: number[];
   attachments: Attachment[];
+  // Media nodes: hide title/content/type chrome — the node IS the image or
+  // file chip (rings/handles keep following the shape).
+  mediaOnly: boolean;
   nodeLinks: NodeLink[];
   position: { x: number; y: number };
   size: { w: number; h: number };
@@ -176,6 +179,7 @@ export function newCalciteNode(
     changeRequests: [],
     todoDone: [],
     attachments: [],
+    mediaOnly: false,
     nodeLinks: [],
     position,
     size: { w: 220, h: 120 },
