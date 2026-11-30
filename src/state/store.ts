@@ -13,7 +13,7 @@ import type {
   Theme,
 } from '../types';
 import { contentHashOf, newCalciteNode, uuid } from '../types';
-import type { PromptEntry } from '../types';
+import type { LlmPreset, PromptEntry } from '../types';
 import { api } from '../io/api';
 import { compilePrompt, type CompileResult } from '../compiler/compilePrompt';
 
@@ -95,6 +95,12 @@ interface CalciteState {
   init: () => Promise<void>;
   setError: (msg: string | null) => void;
   setTheme: (theme: Theme) => Promise<void>;
+  // LLM presets + template (Step 6).
+  addPreset: () => void;
+  updatePreset: (preset: LlmPreset) => void;
+  deletePreset: (id: string) => void;
+  setActivePreset: (id: string | null) => void;
+  setTemplateOverride: (template: string | null) => void;
   createProject: (name: string) => Promise<void>;
   openProject: (path: string) => Promise<void>;
   closeProject: () => void;
@@ -371,6 +377,51 @@ export const useStore = create<CalciteState>((set, get) => ({
     } catch (e) {
       set({ error: String(e) });
     }
+  },
+
+  addPreset: () => {
+    const preset: LlmPreset = {
+      id: uuid(),
+      name: 'New preset',
+      baseUrl: '',
+      model: '',
+      keyRef: null,
+    };
+    const config = { ...get().config, presets: [...get().config.presets, preset] };
+    set({ config });
+    void api.saveConfig(config).catch((e) => set({ error: String(e) }));
+  },
+
+  updatePreset: (preset) => {
+    const config = {
+      ...get().config,
+      presets: get().config.presets.map((p) => (p.id === preset.id ? preset : p)),
+    };
+    set({ config });
+    void api.saveConfig(config).catch((e) => set({ error: String(e) }));
+  },
+
+  deletePreset: (id) => {
+    const config = {
+      ...get().config,
+      presets: get().config.presets.filter((p) => p.id !== id),
+      activePresetId: get().config.activePresetId === id ? null : get().config.activePresetId,
+    };
+    set({ config });
+    void api.deleteSecret(id).catch(() => { /* key may not exist */ });
+    void api.saveConfig(config).catch((e) => set({ error: String(e) }));
+  },
+
+  setActivePreset: (id) => {
+    const config = { ...get().config, activePresetId: id };
+    set({ config });
+    void api.saveConfig(config).catch((e) => set({ error: String(e) }));
+  },
+
+  setTemplateOverride: (template) => {
+    const config = { ...get().config, promptTemplateOverride: template };
+    set({ config });
+    void api.saveConfig(config).catch((e) => set({ error: String(e) }));
   },
 
   createProject: async (name) => {

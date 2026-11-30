@@ -34,6 +34,7 @@ export function MediaBody({ node }: { node: CalciteNode }) {
 
 function MediaItem({ node, att }: { node: CalciteNode; att: Attachment }) {
   const updateNode = useStore((s) => s.updateNode);
+  const setError = useStore((s) => s.setError);
 
   const markBroken = () => {
     if (att.state === 'broken') return;
@@ -71,9 +72,9 @@ function MediaItem({ node, att }: { node: CalciteNode; att: Attachment }) {
           // Asset files live in <project>/assets/.
           void api.revealInFileManager(`${currentPath}/assets/${att.assetFile}`);
         } else if (att.path) {
-          void api.openPathExternal(att.path).catch(markBroken);
+          void api.openPathExternal(att.path).catch((e) => setError(String(e)));
         } else if (att.url) {
-          void api.openPathExternal(att.url).catch(markBroken);
+          void api.openPathExternal(att.url).catch((e) => setError(String(e)));
         }
       }}
       title="Open externally"

@@ -1642,3 +1642,99 @@ button.danger {
 .calcite-media-gallery:has(> .calcite-media-item:only-child) .calcite-media-img {
   height: 100%;
 }
+
+/* ---------- settings (Step 6) ---------- */
+
+.calcite-settings-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 820px;
+}
+
+.calcite-settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: 1px solid var(--panel-border);
+  border-radius: 12px;
+  padding: 14px 16px;
+  background: var(--panel);
+}
+
+.calcite-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.calcite-section-header h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.calcite-section-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.calcite-preset-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.calcite-preset-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 12px;
+}
+
+.calcite-key-input {
+  display: flex;
+  gap: 6px;
+}
+
+.calcite-key-input input {
+  flex: 1;
+  min-width: 0;
+}
+
+.calcite-key-saved {
+  font-size: 12px;
+  color: var(--status-done);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.calcite-placeholder-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.calcite-placeholder-row button {
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
+}
+
+.calcite-template-editor {
+  font-family: ui-monospace, 'Cascadia Code', Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre;
+  overflow: auto;
+  resize: vertical;
+}
+
+.calcite-settings-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+}

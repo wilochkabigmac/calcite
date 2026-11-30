@@ -383,6 +383,45 @@ pub fn save_image_asset(
     Ok(json!({ "assetFile": asset_file, "state": "asset" }))
 }
 
+// ---------- secrets (Step 6) ----------
+
+// LLM API keys live ONLY in the OS keychain (service "calcite", account =
+// preset id) — never in config.json. An unavailable keychain surfaces as an
+// explicit error; there is no plaintext fallback.
+
+#[tauri::command]
+pub fn store_secret(preset_id: String, key: String) -> AppResult<()> {
+    let entry = keyring::Entry::new("calcite", &preset_id)
+        .map_err(|e| AppError(format!("Keychain unavailable: {e}")))?;
+    entry
+        .set_password(&key)
+        .map_err(|e| AppError(format!("Could not store key: {e}")))
+}
+
+#[tauri::command]
+pub fn get_secret(preset_id: String) -> AppResult<Option<String>> {
+    let entry = keyring::Entry::new("calcite", &preset_id)
+        .map_err(|e| AppError(format!("Keychain unavailable: {e}")))?;
+    match entry.get_password() {
+        Ok(key) => Ok(Some(key)),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(e) => Err(AppError(format!("Could not read key: {e}"))),
+    }
+}
+
+#[tauri::command]
+pub fn delete_secret(preset_id: String) -> AppResult<()> {
+    let entry = keyring::Entry::new("calcite", &preset_id)
+        .map_err(|e| AppError(format!("Keychain unavailable: {e}")))?;
+    match entry.delete_credential() {
+        Ok(()) => Ok(()),
+        Err(keyring::Error::NoEntry) => Ok(()),
+        Err(e) => Err(AppError(format!("Could not delete key: {e}"))),
+    }
+}
+
+// ---------- secrets end ----------
+
 #[tauri::command]
 pub fn read_attachment_bytes(
     state: State<AppState>,
@@ -435,9 +474,28 @@ pub fn reveal_in_file_manager(path: String) -> AppResult<()> {
 #[tauri::command]
 pub fn open_path_external(path: String) -> AppResult<()> {
     if path.starts_with("http://") || path.starts_with("https://") {
-        tauri_plugin_opener::open_url(path, None::<&str>)
-            .map_err(|e| AppError(format!("Open failed: {e}")))
-    } else {
+        return tauri_plugin_opener::open_url(path, None::<&str>)
+            .map_err(|e| AppError(format!("Open failed: {e}")));
+    }
+    // Linux: the opener plugin (via the `open` crate) tries xdg-open first
+    // and gives up when it exits non-zero — which it does for every file
+    // type without a registered handler (.json, .zip, …). `gio open`
+    // resolves associations through GIO (mime parent types included) and
+    // exits promptly with an accurate status; xdg-open stays as the
+    // detached fallback for systems without gio. Windows keeps the plugin
+    // (explorer `start` opens any registered extension).
+    #[cfg(target_os = "linux")]
+    {
+        match std::process::Command::new("gio").arg("open").arg(&path).status() {
+            Ok(st) if st.success() => return Ok(()),
+            Ok(_) | Err(_) => {}
+        }
+        std::process::Command::new("xdg-open").arg(&path).spawn()
+            .map_err(|e| AppError(format!("Could not open {path}: {e}")))?;
+        return Ok(());
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
         tauri_plugin_opener::open_path(path, None::<&str>)
             .map_err(|e| AppError(format!("Open failed: {e}")))
     }

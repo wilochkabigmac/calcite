@@ -24,6 +24,7 @@ page.on('console', (m) => {
 // Mock the Tauri IPC bridge so the frontend runs unmodified in a browser.
         await page.addInitScript(() => {
   const sheets = {};
+  const secrets = new Map();
   const history = [];
   // Pre-seeded prompt whose target nodes don't exist on any sheet — the
   // history panel must degrade to a "nodes missing" banner, not crash.
@@ -101,6 +102,14 @@ page.on('console', (m) => {
           return { text: '# seeded md', truncated: false };
         case 'save_image_asset':
           return { assetFile: `p4st3-${args.name}`, state: 'asset' };
+        case 'store_secret':
+          secrets.set(args.presetId, args.key);
+          return null;
+        case 'get_secret':
+          return secrets.get(args.presetId) ?? null;
+        case 'delete_secret':
+          secrets.delete(args.presetId);
+          return null;
         case 'reveal_in_file_manager':
         case 'open_path_external':
           return null;
@@ -907,6 +916,68 @@ if (chipNode) {
   check('Reveal closes the menu (open request sent)',
     !(await page.locator('.calcite-att-menu').isVisible().catch(() => false)));
 }
+
+// ============ Step 6: settings, presets, keyring, template ============
+
+await page.getByRole('button', { name: 'Settings', exact: true }).click();
+await page.waitForTimeout(300);
+
+// Preset CRUD + keyring round-trip.
+await page.getByTestId('add-preset').click();
+await page.waitForTimeout(200);
+check('add preset creates a row', (await page.getByTestId('preset-row').count()) === 1);
+await page.getByTestId('preset-name').fill('Local model');
+await page.locator('.calcite-preset-row input[type="password"]').fill('sk-test-123');
+await page.locator('.calcite-preset-row button', { hasText: 'Save key' }).click();
+await page.waitForTimeout(300);
+check('API key stored in keychain (never shown back)',
+  await page.getByTestId('key-saved').isVisible());
+const keyLeak = await page.evaluate(() => document.documentElement.outerHTML.includes('sk-test-123'));
+check('key text is not rendered anywhere in the DOM', !keyLeak);
+
+await page.getByTestId('active-preset').selectOption({ label: 'Local model' });
+await page.waitForTimeout(200);
+const activeId = await page.evaluate(() => window.__calciteStore.getState().config.activePresetId);
+check('active preset select persists the choice', !!activeId, activeId ?? 'null');
+
+// Template override → reflected in the compiler output.
+await page.getByTestId('template-editor').fill('# TEST TEMPLATE\n{implement}');
+await page.waitForTimeout(300);
+await page.getByRole('button', { name: 'Work', exact: true }).click();
+await page.waitForTimeout(200);
+await page.evaluate(() => {
+  const st = window.__calciteStore.getState();
+  st.setSelectedNodes(new Set(st.sheets[st.activeSheetId].nodes.slice(0, 1).map((n) => n.id)));
+});
+await page.evaluate(() => window.__calciteStore.getState().generatePrompt('t', { implement: [], contextOnly: [], excluded: [] }));
+await page.waitForTimeout(400);
+const overriddenText = await page.evaluate(() => window.__calciteStore.getState().promptResult?.promptText ?? '');
+check('template override reaches the compiler output', overriddenText.startsWith('# TEST TEMPLATE'), overriddenText.slice(0, 20));
+
+// Reset → default template back.
+await page.getByRole('button', { name: 'Settings', exact: true }).click();
+await page.waitForTimeout(200);
+await page.getByTestId('template-reset').click();
+await page.waitForTimeout(300);
+check('reset restores the default template in the editor',
+  (await page.getByTestId('template-editor').inputValue()).includes('## User intent'));
+await page.getByRole('button', { name: 'Work', exact: true }).click();
+await page.waitForTimeout(200);
+await page.evaluate(() => {
+  const st = window.__calciteStore.getState();
+  st.setSelectedNodes(new Set(st.sheets[st.activeSheetId].nodes.slice(0, 1).map((n) => n.id)));
+});
+await page.evaluate(() => window.__calciteStore.getState().generatePrompt('t', { implement: [], contextOnly: [], excluded: [] }));
+await page.waitForTimeout(400);
+const resetText = await page.evaluate(() => window.__calciteStore.getState().promptResult?.promptText ?? '');
+check('after reset the compiler uses the default template', resetText.includes('## User intent'));
+
+// Preset delete clears it (and its keychain entry via the mock).
+await page.getByRole('button', { name: 'Settings', exact: true }).click();
+await page.waitForTimeout(200);
+await page.getByTestId('preset-delete').click();
+await page.waitForTimeout(300);
+check('preset delete removes the row', (await page.getByTestId('preset-row').count()) === 0);
 
 const failed = results.filter((r) => !r.ok).length;
 await browser.close();

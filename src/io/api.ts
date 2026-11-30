@@ -65,4 +65,12 @@ export const api = {
     invoke<void>('reveal_in_file_manager', { path }),
   openPathExternal: (path: string) =>
     invoke<void>('open_path_external', { path }),
+
+  // Secrets (Step 6): keys only ever touch the OS keychain.
+  storeSecret: (presetId: string, key: string) =>
+    invoke<void>('store_secret', { presetId, key }),
+  getSecret: (presetId: string) =>
+    invoke<string | null>('get_secret', { presetId }),
+  deleteSecret: (presetId: string) =>
+    invoke<void>('delete_secret', { presetId }),
 };
