@@ -24,6 +24,9 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "category": "DeveloperTool",
+    "shortDescription": "Logic-node canvas that compiles selections into AI-agent-ready prompts",
+    "longDescription": "Calcite is a desktop canvas for logic nodes. Select nodes, review the generated brief, and copy a structured, agent-ready prompt.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

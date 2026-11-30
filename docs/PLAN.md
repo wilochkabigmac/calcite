@@ -156,6 +156,18 @@ Pure TS function, fully unit-testable:
 
 Short-ID format: first 4 chars of the node UUID, prefixed `N` (e.g., `Na3f9`).
 
+### R. Platform notes — WebKitGTK (Linux) vs WebView2 (Windows) divergence log (§10)
+
+Recorded during Steps 0–7; Windows entries verified via the CI matrix (Step 7).
+
+| # | Area | Linux (WebKitGTK) | Windows (WebView2) | Resolution |
+|---|------|-------------------|--------------------|------------|
+| 1 | Modifier+click tracking | RF key-tracking misses held-modifier clicks; ctrl/meta+click multi-select done in capture-phase mousedown (CanvasView) | WebView2 is Chromium-based; same capture-phase path works unchanged | shared capture-phase implementation |
+| 2 | Opening external files | `xdg-open` exits non-zero/blocks for types without a mime handler; opener plugin trusts its exit → `gio open` first, detached `xdg-open` fallback | opener plugin (`explorer`/`start`) opens any registered extension reliably | `open_path_external` cfg-split (`commands.rs`) |
+| 3 | Keychain | secret-service via keyring `sync-secret-service` (needs a running secret service, e.g. gnome-keyring) | keyring `windows-native` (Credential Manager) | single keyring crate, per-OS features |
+| 4 | Distribution | AppImage + .deb; AppImage needs FUSE2 at runtime; deb depends auto-computed (webkit2gtk-4.1) | NSIS installer + zipped portable exe (raw binary, WebView2 auto-installs) | CI matrix + PKGBUILDs |
+| 5 | Font/UI metrics | WebKitGTK renders slightly wider text; node minimums sized for the wider case | WebView2 slightly tighter; same layout holds | no action; minimums cover both |
+
 ### R. Backend (Tauri) command list
 
 All return `Result<T, AppError>`: `create_project(rootPath, name)`, `open_project(path)`, `list_recent_projects()`, `save_sheet(sheetId, json)`, `load_sheet(sheetId)`, `save_project_manifest(json)`, `localize_attachment(projectPath, attachment)`, `download_attachment(projectPath, attachment)` (reqwest fetch in Rust — no CORS — infer ext from content-type), `read_text_file_preview(path)`, `read_asset(projectPath, assetFile)`, `store_secret(presetId, key)` / `get_secret(presetId)`, `reveal_in_file_manager(path)` (`xdg-open` / `explorer /select,`).

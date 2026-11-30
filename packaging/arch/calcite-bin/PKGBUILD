@@ -1,0 +1,33 @@
+# Maintainer: wilochkabigmac <https://github.com/wilochkabigmac>
+# Prebuilt binary package: installs the distro-agnostic AppImage from the
+# project's GitHub releases. Source-builders want calcite-git instead.
+pkgname=calcite-bin
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Logic-node canvas that compiles selections into AI-agent-ready prompts"
+arch=('x86_64')
+url="https://github.com/wilochkabigmac/calcite"
+license=('MIT')
+depends=('fuse2')
+optdepends=('gnome-keyring: secret service backend for stored LLM API keys')
+provides=('calcite')
+conflicts=('calcite' 'calcite-git')
+source=("calcite-${pkgver}.AppImage::${url}/releases/download/v${pkgver}/calcite_${pkgver}_amd64.AppImage"
+        "calcite.desktop::https://raw.githubusercontent.com/wilochkabigmac/calcite/main/packaging/linux/calcite.desktop"
+        "calcite.png::https://raw.githubusercontent.com/wilochkabigmac/calcite/main/src-tauri/icons/128x128.png"
+        "LICENSE::https://raw.githubusercontent.com/wilochkabigmac/calcite/main/LICENSE")
+# Update both sums on every pkgver bump (updpkgsums).
+sha256sums=('SKIP'
+            'SKIP'
+            'SKIP'
+            'SKIP')
+options=('!strip')
+
+package() {
+  install -Dm755 "calcite-${pkgver}.AppImage" "$pkgdir/opt/calcite/calcite.AppImage"
+  install -Dm644 calcite.desktop "$pkgdir/usr/share/applications/calcite.desktop"
+  install -Dm644 calcite.png "$pkgdir/usr/share/pixmaps/calcite.png"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  mkdir -p "$pkgdir/usr/bin"
+  ln -s /opt/calcite/calcite.AppImage "$pkgdir/usr/bin/calcite"
+}

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Calcite
+GenericName=Logic-node canvas
+Comment=Compile node selections into AI-agent-ready prompts
+Exec=calcite
+Icon=calcite
+Terminal=false
+Categories=Development;IDE;
+StartupWMClass=calcite
