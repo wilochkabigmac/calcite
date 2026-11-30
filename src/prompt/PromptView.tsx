@@ -52,7 +52,17 @@ export function PromptView() {
       />
     );
   }
-  return null;
+  return (
+    <div className="calcite-page">
+      <header className="calcite-page-header">
+        <h2>Prompt</h2>
+      </header>
+      <div className="calcite-empty" data-testid="prompt-empty">
+        No prompt yet. Select nodes on the canvas and press Ctrl+Enter to
+        review and generate one.
+      </div>
+    </div>
+  );
 }
 
 function PromptViewInner({

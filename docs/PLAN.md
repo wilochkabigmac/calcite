@@ -175,6 +175,29 @@ All return `Result<T, AppError>`: `create_project(rootPath, name)`, `open_projec
 
 ### R. Key UI behaviors
 
+### R. Keyboard map (authoritative; Step 8)
+
+| Key | Context | Action |
+|-----|---------|--------|
+| `1` / `2` / `3` / `4` | canvas focus | Switch tool: Cursor / Hand / Node / Arrow |
+| `F` | canvas focus | Fit / reset view (origin, zoom 1) |
+| `Esc` | anywhere | Close popover/context menu; clears selection if none open |
+| `Delete` / `Backspace` | selection | Delete selected nodes/edges (React Flow) |
+| `Ctrl`+click | canvas | Add to / remove from multi-selection (capture-phase, webview-safe) |
+| `Ctrl`+`V` | canvas (not typing) | Paste: image clipboard → media node at viewport center |
+| `Ctrl`+`Enter` | canvas selection | Open the review dialog |
+| `Ctrl`+`D` | node selection | Mark selected nodes done |
+| `Ctrl`+`Z` / `Ctrl`+`Shift`+`Z` / `Ctrl`+`Y` | canvas | Undo / redo (per-sheet snapshot stacks) |
+| `Enter` | inline edit | Commit; `Esc` cancels |
+
+Typing in an input/textarea/contenteditable never triggers canvas keys.
+
+### R. Hardening notes (Step 8)
+
+- **Atomic writes**: every project/config/history/asset write goes through `fsutil::atomic_write[_bytes]` — write to `<file>.tmp` sibling, `sync_all`, single `rename` (Windows: `MoveFileEx(REPLACE_EXISTING)`). A `kill -9` mid-save leaves either the old or the new file, never a partial one; stale `.tmp` files are inert. Verified by unit tests (`failed_tmp_write_leaves_original_intact`, `success_replaces_and_leaves_no_tmp`).
+- **Corrupt files** surface in the error bar with an **Open folder** affordance (reveal in file manager) so the user can inspect/repair: corrupt `project.json`, corrupt sheet file, corrupt history entries (skipped and reported with filenames).
+- **Moved projects**: a recent project whose folder no longer exists shows a dashed "moved or deleted" card with a **Relink…** directory picker; relinking points the recent entry at the new path and opens it.
+
 - **Left icon rail** (always visible, vector icons + tooltips): Work (pencil), Projects (file), Prompt History (book), Settings (gear). Work shows the canvas; the other three **replace the work area** with full-area panels (not sidebar-embedded).
 - **Top toolbar** (below the sheet tabs, Work view only, Office-like tool model, icon buttons):
   - Tools (icons): **Cursor** (select/move, default) | **Hand** (pan) | **Node** | **Arrow**; disabled placeholder slots for Freehand and Shapes (deferred per §8).

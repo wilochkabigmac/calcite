@@ -42,8 +42,7 @@ export function shortId(id: string): string {
 }
 
 // Rough token estimate (~4 chars per token).
-export function estimateTokens(text: string): number {
-  return Math.ceil(text.length / 4);
+export function estimateTokens(text: string): number {  return Math.ceil(text.length / 4);
 }
 
 export interface CompileInput {
@@ -79,7 +78,7 @@ export interface CompileResult {
   relationships: { source: string; target: string; edgeType: string; label: string }[];
 }
 
-const MAX_TOKENS = 15000;
+export const MAX_TOKENS = 15000;
 
 export function compilePrompt(input: CompileInput): CompileResult {
   const { selection, sheet, config } = input;

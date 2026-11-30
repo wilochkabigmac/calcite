@@ -47,7 +47,8 @@ export const api = {
     invoke<void>('save_sheet', { sheetId, sheet }),
   saveHistory: (promptId: string, entry: unknown) =>
     invoke<void>('save_history', { promptId, entry }),
-  listHistory: () => invoke<unknown[]>('list_history'),
+  listHistory: () =>
+    invoke<{ entries: unknown[]; corrupt: string[] }>('list_history'),
 
   // Attachments (Step 5). Rust passes attachment JSON through untouched —
   // only the fields it needs (path/url/assetFile) are read.
@@ -73,4 +74,7 @@ export const api = {
     invoke<string | null>('get_secret', { presetId }),
   deleteSecret: (presetId: string) =>
     invoke<void>('delete_secret', { presetId }),
+
+  // Hardening (Step 8).
+  pathExists: (path: string) => invoke<boolean>('path_exists', { path }),
 };

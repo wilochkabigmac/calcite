@@ -36,6 +36,7 @@ pub fn run() {
             commands::read_text_file_preview,
             commands::reveal_in_file_manager,
             commands::open_path_external,
+            commands::path_exists,
             commands::store_secret,
             commands::get_secret,
             commands::delete_secret,

@@ -120,6 +120,7 @@ function CanvasInner() {
   );
   const updateSheet = useStore((s) => s.updateSheet);
   const tool = useStore((s) => s.tool);
+  const setTool = useStore((s) => s.setTool);
   const nodeTool = useStore((s) => s.nodeTool);
   const arrowTool = useStore((s) => s.arrowTool);
   const selectedNodeIds = useStore((s) => s.selectedNodeIds);
@@ -954,31 +955,39 @@ function CanvasInner() {
     return () => window.removeEventListener('mousedown', close, true);
   }, [contextMenu, settingsFor]);
 
-  // Keyboard: Ctrl+D mark done, Ctrl+Z/Ctrl+Shift+Z undo/redo (PLAN.md Step 2).
+  // Keyboard (PLAN.md §R Keyboard map): Ctrl+D mark done, Ctrl+Enter review,
+  // Ctrl+Z/Shift+Z/Ctrl+Y undo/redo, 1-4 switch tools, F fit view.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
       const mod = e.ctrlKey || e.metaKey;
-      if (!mod) return;
       const key = e.key.toLowerCase();
-      if (key === 'd') {
-        e.preventDefault();
-        if (selectedNodeIds.size) markDone([...selectedNodeIds]);
-      } else if (key === 'enter') {
-        e.preventDefault();
-        if (selectedNodeIds.size) openReview();
-      } else if (key === 'z' && !e.shiftKey) {
-        e.preventDefault();
-        void undo();
-      } else if ((key === 'z' && e.shiftKey) || key === 'y') {
-        e.preventDefault();
-        void redo();
+      if (mod) {
+        if (key === 'd') {
+          e.preventDefault();
+          if (selectedNodeIds.size) markDone([...selectedNodeIds]);
+        } else if (key === 'enter') {
+          e.preventDefault();
+          if (selectedNodeIds.size) openReview();
+        } else if (key === 'z' && !e.shiftKey) {
+          e.preventDefault();
+          void undo();
+        } else if ((key === 'z' && e.shiftKey) || key === 'y') {
+          e.preventDefault();
+          void redo();
+        }
+        return;
       }
+      if (key === '1') setTool('select');
+      else if (key === '2') setTool('hand');
+      else if (key === '3') setTool('node');
+      else if (key === '4') setTool('arrow');
+      else if (key === 'f') setViewport({ x: 0, y: 0, zoom: 1 }, { duration: 200 });
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selectedNodeIds, markDone, undo, redo, openReview]);
+  }, [selectedNodeIds, markDone, undo, redo, openReview, setTool, setViewport]);
 
   const fitView = useCallback(() => {
     setViewport({ x: 0, y: 0, zoom: 1 }, { duration: 200 });
@@ -1139,6 +1148,12 @@ function CanvasInner() {
       className={`calcite-canvas tool-${tool}`}
       tabIndex={0}
     >
+      {sheet.nodes.length === 0 && (
+        <div className="calcite-canvas-empty" data-testid="canvas-empty">
+          Empty sheet — press <b>3</b> for the Node tool and drag to create,
+          or paste an image with <b>Ctrl+V</b>.
+        </div>
+      )}
       <ReactFlow
         nodes={rfNodes}
         edges={rfEdges}

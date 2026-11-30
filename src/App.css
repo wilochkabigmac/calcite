@@ -1738,3 +1738,59 @@ button.danger {
   gap: 6px;
   font-size: 12.5px;
 }
+
+/* ---------- hardening (Step 8) ---------- */
+
+.calcite-error-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.calcite-error-bar > span:first-child {
+  flex: 1;
+  cursor: pointer;
+}
+
+.calcite-project-card.moved {
+  opacity: 0.75;
+  border-style: dashed;
+}
+
+.calcite-project-moved {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.calcite-moved-badge {
+  font-size: 11px;
+  color: var(--status-blocked, #d97706);
+  font-style: italic;
+}
+
+.calcite-canvas-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  color: var(--text-dim);
+  font-size: 14px;
+  text-align: center;
+  padding: 0 40px;
+}
+
+.calcite-canvas-empty b {
+  color: var(--text);
+}
+
+.calcite-review-estimate {
+  font-variant-numeric: tabular-nums;
+}
+
+.calcite-review-estimate.over {
+  color: var(--status-blocked, #d97706);
+  font-weight: 600;
+}

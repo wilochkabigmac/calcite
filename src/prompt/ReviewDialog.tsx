@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useStore } from '../state/store';
-import { compilePrompt, shortId } from '../compiler/compilePrompt';
+import { compilePrompt, estimateTokens, MAX_TOKENS, shortId } from '../compiler/compilePrompt';
 
 // Review dialog (PLAN.md §R Prompt flow): the default grouping is computed
 // by the compiler from the plain selection (fresh-done demotes to context,
@@ -38,8 +38,7 @@ export function ReviewDialog() {
     return r;
   }, [selection, sheet, current]);
 
-  const [assignment, setAssignment] = useState<Record<string, Group>>({});
-  // Whether the user moved any node out of the compiler's default grouping.
+  const [assignment, setAssignment] = useState<Record<string, Group>>({});  // Whether the user moved any node out of the compiler's default grouping.
   // If untouched, we pass EMPTY groups so the compiler re-runs its natural
   // logic — that keeps its warnings (done-demotion, duplicate coverage) in
   // the final prompt instead of treating the default as explicit choices.
@@ -56,6 +55,34 @@ export function ReviewDialog() {
     setTouched(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectionKey, reviewOpen]);
+
+  // Pre-flight size estimate for the CURRENT grouping (Step 8): the same
+  // compiler run the Generate button would do, so the review dialog warns
+  // before a prompt is created rather than only after.
+  const tokenEstimate = useMemo(() => {
+    if (!sheet || !current) return 0;
+    const implement: string[] = [];
+    const contextOnly: string[] = [];
+    const excluded: string[] = [];
+    if (touched) {
+      for (const id of selection) {
+        const g = assignment[id] ?? 'implement';
+        if (g === 'implement') implement.push(id);
+        else if (g === 'context') contextOnly.push(id);
+        else excluded.push(id);
+      }
+    }
+    const r = compilePrompt({
+      selection,
+      sheet,
+      allSheets: useStore.getState().sheets,
+      project: current,
+      config: useStore.getState().config,
+      ...(touched ? { implement, contextOnly, excluded } : {}),
+    });
+    return estimateTokens(r.promptText);
+  }, [assignment, touched, selection, sheet, current]);
+  const overLimit = tokenEstimate > MAX_TOKENS;
 
   if (!reviewOpen || !sheet || !current || !defaultGroups) return null;
 
@@ -95,7 +122,17 @@ export function ReviewDialog() {
       <div className="calcite-review-dialog" data-testid="review-dialog">
         <div className="calcite-review-header">
           <span>Review prompt scope</span>
-          <span className="calcite-review-count">{all.length} nodes</span>
+          <span className="calcite-review-count">
+            <span
+              className={`calcite-review-estimate ${overLimit ? 'over' : ''}`}
+              data-testid="review-estimate"
+              title={overLimit ? `Over the ~${MAX_TOKENS}-token guideline — consider a smaller selection` : undefined}
+            >
+              ~{tokenEstimate} tokens{overLimit ? ' — large' : ''}
+            </span>
+            {' · '}
+            {all.length} nodes
+          </span>
         </div>
         <div className="calcite-review-body">
           <label className="calcite-label">

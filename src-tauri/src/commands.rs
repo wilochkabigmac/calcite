@@ -82,6 +82,12 @@ pub fn list_recent_projects(state: State<AppState>, app: tauri::AppHandle) -> Ap
     Ok(load_config_at(&config_path(&state, &app)?).projects)
 }
 
+/// Generic existence probe (recent-projects "moved" state, PLAN.md Step 8).
+#[tauri::command]
+pub fn path_exists(path: String) -> AppResult<bool> {
+    Ok(PathBuf::from(&path).exists())
+}
+
 #[tauri::command]
 pub fn create_project(
     state: State<AppState>,
@@ -518,18 +524,27 @@ pub fn save_history(
 }
 
 #[tauri::command]
-pub fn list_history(state: State<AppState>) -> AppResult<Vec<Value>> {
+pub fn list_history(state: State<AppState>) -> AppResult<Value> {
     let session = require_session(&state)?;
     let dir = session.root.join("history");
     let mut entries = Vec::new();
+    let mut corrupt: Vec<String> = Vec::new();
     if let Ok(read) = std::fs::read_dir(&dir) {
         for e in read.flatten() {
             let path = e.path();
             if path.extension().and_then(|x| x.to_str()) == Some("json") {
-                if let Ok(text) = std::fs::read_to_string(&path) {
-                    if let Ok(v) = serde_json::from_str::<Value>(&text) {
-                        entries.push(v);
-                    }
+                match std::fs::read_to_string(&path)
+                    .ok()
+                    .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+                {
+                    Some(v) => entries.push(v),
+                    // Surface instead of silently swallowing (PLAN.md Step 8).
+                    None => corrupt.push(
+                        path.file_name()
+                            .and_then(|n| n.to_str())
+                            .unwrap_or("?")
+                            .to_string(),
+                    ),
                 }
             }
         }
@@ -539,7 +554,7 @@ pub fn list_history(state: State<AppState>) -> AppResult<Vec<Value>> {
         let kb = b.get("createdAt").and_then(|v| v.as_str()).unwrap_or("");
         kb.cmp(ka) // newest first
     });
-    Ok(entries)
+    Ok(serde_json::json!({ "entries": entries, "corrupt": corrupt }))
 }
 
 // ---------- uuid ----------

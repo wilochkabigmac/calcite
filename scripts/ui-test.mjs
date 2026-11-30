@@ -63,8 +63,22 @@ page.on('console', (m) => {
           return '/tmp';
         case 'list_recent_projects':
           return [];
-        case 'create_project':
+        case 'open_project':
+          if (window.__corrupt) {
+            throw new Error('Corrupt project.json: EOF while parsing a value');
+          }
           return {
+            manifest: {
+              schemaVersion: 1,
+              projectId: 'p1',
+              name: String(args.path ?? '').split('/').pop() || 'Project',
+              createdAt: '',
+              updatedAt: '',
+              sheets: [{ sheetId: 'sheet-1', name: 'Main', order: 0 }],
+            },
+            path: args.path,
+          };
+        case 'create_project':          return {
             manifest: {
               schemaVersion: 1,
               projectId: 'p1',
@@ -84,7 +98,9 @@ page.on('console', (m) => {
           window.__hist = history;
           return null;
         case 'list_history':
-          return history;
+          return { entries: history, corrupt: [] };
+        case 'path_exists':
+          return args.path !== '/projects/moved-project';
         case 'load_sheet':
           return getSheet(args.sheetId);
         case 'plugin:dialog|open':
@@ -978,6 +994,101 @@ await page.waitForTimeout(200);
 await page.getByTestId('preset-delete').click();
 await page.waitForTimeout(300);
 check('preset delete removes the row', (await page.getByTestId('preset-row').count()) === 0);
+
+// ============ Step 8: hardening ============
+
+await page.getByRole('button', { name: 'Work', exact: true }).click();
+await page.waitForTimeout(250);
+
+// Tool keys (PLAN.md §R keyboard map): 1 cursor, 2 hand, 3 node, 4 arrow.
+await page.keyboard.press('3');
+await page.waitForTimeout(150);
+check('key 3 activates the Node tool',
+  (await page.locator('.calcite-canvas.tool-node').count()) === 1);
+await page.keyboard.press('2');
+await page.waitForTimeout(150);
+check('key 2 activates the Hand tool',
+  (await page.locator('.calcite-canvas.tool-hand').count()) === 1);
+await page.keyboard.press('1');
+await page.waitForTimeout(150);
+check('key 1 activates the Cursor tool',
+  (await page.locator('.calcite-canvas.tool-select').count()) === 1);
+
+// Empty-sheet hint on a fresh project.
+await page.evaluate(() => void window.__calciteStore.getState().createProject('HardeningEmpty'));
+await page.waitForTimeout(400);
+check('empty sheet shows the hint',
+  await page.getByTestId('canvas-empty').isVisible());
+
+// Corrupt project open → error bar with an Open folder affordance.
+await page.getByRole('button', { name: 'Projects', exact: true }).click();
+await page.waitForTimeout(250);
+await page.evaluate(() => { window.__corrupt = true; });
+await page.getByTestId('project-card').first().click();
+await page.waitForTimeout(300);
+check('corrupt project open surfaces an error bar',
+  (await page.locator('.calcite-error-bar').count()) === 1,
+  (await page.locator('.calcite-error-bar').textContent()) ?? '');
+check('corrupt error bar offers Open folder',
+  await page.getByTestId('error-open-folder').isVisible());
+await page.getByTestId('error-open-folder').click();
+await page.waitForTimeout(200);
+check('Open folder click does not crash (reveal dispatched)',
+  (await page.locator('.calcite-error-bar').count()) === 1);
+await page.evaluate(() => { window.__corrupt = false; });
+
+// Missing project folder → moved state → relink flow.
+await page.evaluate(() => {
+  const st = window.__calciteStore.getState();
+  window.__calciteStore.setState({
+    config: {
+      ...st.config,
+      projects: [...st.config.projects, { name: 'Moved', path: '/projects/moved-project' }],
+    },
+  });
+});
+await page.waitForTimeout(400);
+check('project with missing folder shows the moved state',
+  (await page.getByTestId('project-moved').count()) === 1);
+await page.evaluate(() => { window.__dialogResult = '/tmp/relinked'; });
+await page.getByTestId('relink-button').click();
+await page.waitForTimeout(500);
+const relinkState = await page.evaluate(() => {
+  const st = window.__calciteStore.getState();
+  return {
+    opened: st.current?.path === '/tmp/relinked',
+    moved: st.config.projects.some((p) => p.path === '/projects/moved-project'),
+  };
+});
+check('relink replaces the moved entry and opens the project',
+  relinkState.opened && !relinkState.moved);
+
+// Review dialog shows a pre-flight token estimate. Seed a node directly
+// (the relinked project's sheet is empty).
+await page.getByRole('button', { name: 'Work', exact: true }).click();
+await page.waitForTimeout(200);
+await page.evaluate(() => {
+  const st = window.__calciteStore.getState();
+  const sheetId = st.activeSheetId;
+  const node = {
+    id: '11111111-2222-3333-4444-555555555555',
+    type: 'logic', shape: 'rect', title: 'Seed', status: 'draft',
+    statusHash: null, priority: null, changeRequests: [], todoDone: [],
+    content: '', attachments: [], mediaOnly: false, nodeLinks: [],
+    position: { x: 40, y: 40 }, size: { w: 220, h: 120 },
+    createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+  };
+  window.__calciteStore.setState((s) => ({
+    sheets: { ...s.sheets, [sheetId]: { ...s.sheets[sheetId], nodes: [...s.sheets[sheetId].nodes, node] } },
+  }));
+  st.setSelectedNodes(new Set([node.id]));
+  st.openReview();
+});
+await page.waitForTimeout(300);
+const estText = await page.getByTestId('review-estimate').textContent();
+check('review dialog shows a token estimate', /~\d+ tokens/.test(estText ?? ''), estText ?? '');
+await page.evaluate(() => window.__calciteStore.getState().closeReview());
+await page.waitForTimeout(200);
 
 const failed = results.filter((r) => !r.ok).length;
 await browser.close();

@@ -137,6 +137,22 @@ export async function pickFilePath(): Promise<string | null> {
   }
 }
 
+// Directory picker — used by the Projects panel's relink flow (Step 8).
+export async function pickDirectory(): Promise<string | null> {
+  try {
+    const picked = await openDialog({
+      multiple: false,
+      directory: true,
+      title: 'Relink project folder',
+    });
+    if (typeof picked === 'string') return picked;
+    return null;
+  } catch (e) {
+    console.error('folder picker failed', e);
+    return null;
+  }
+}
+
 // ---- clipboard paste (images) ----
 
 // An already-localized asset (pasted images are saved into assets/ on paste).

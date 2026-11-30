@@ -44,6 +44,9 @@ interface CalciteState {
   activeSheetId: string | null;
   sheets: Record<string, SheetFile>;
   error: string | null;
+  // When set, the error bar shows an "Open folder" affordance pointing at
+  // the file's project (corrupt file / relink flows, PLAN.md Step 8).
+  errorFolder: string | null;
 
   view: View;
   tool: Tool;
@@ -93,11 +96,13 @@ interface CalciteState {
   setArrowTool: (patch: Partial<ArrowToolDefaults>) => void;
 
   init: () => Promise<void>;
-  setError: (msg: string | null) => void;
+  setError: (msg: string | null, folder?: string | null) => void;
   setTheme: (theme: Theme) => Promise<void>;
   // LLM presets + template (Step 6).
   addPreset: () => void;
   updatePreset: (preset: LlmPreset) => void;
+  /** Point a recent project whose folder moved at its new location (Step 8). */
+  relocateProject: (oldPath: string, newPath: string) => Promise<void>;
   deletePreset: (id: string) => void;
   setActivePreset: (id: string | null) => void;
   setTemplateOverride: (template: string | null) => void;
@@ -184,6 +189,7 @@ export const useStore = create<CalciteState>((set, get) => ({
   activeSheetId: null,
   sheets: {},
   error: null,
+  errorFolder: null,
 
   view: 'work',
   tool: 'select',
@@ -213,10 +219,19 @@ export const useStore = create<CalciteState>((set, get) => ({
 
   loadHistory: async () => {
     try {
-      const all = (await api.listHistory()) as PromptEntry[];
+      const { entries, corrupt } = (await api.listHistory()) as {
+        entries: PromptEntry[];
+        corrupt: string[];
+      };
       // Copy: never alias the backend's array (a mock can hand us its live
       // array; mutating it would mutate app state).
-      set({ history: [...all] });
+      set({ history: [...entries] });
+      if (corrupt.length) {
+        set({
+          error: `${corrupt.length} corrupt history file${corrupt.length === 1 ? '' : 's'} skipped: ${corrupt.join(', ')}`,
+          errorFolder: get().current?.path ?? null,
+        });
+      }
     } catch (e) {
       set({ error: String(e) });
     }
@@ -284,8 +299,8 @@ export const useStore = create<CalciteState>((set, get) => ({
     // Prior prompts of this project (for duplicate-coverage warnings).
     let priorPrompts: PromptEntry[] = [];
     try {
-      const all = (await api.listHistory()) as PromptEntry[];
-      priorPrompts = all.filter((p) => p.projectId === st.current!.manifest.projectId);
+      const { entries } = (await api.listHistory()) as { entries: PromptEntry[] };
+      priorPrompts = entries.filter((p) => p.projectId === st.current!.manifest.projectId);
     } catch { /* history is optional for compiling */ }
 
     const result = compilePrompt({
@@ -367,7 +382,8 @@ export const useStore = create<CalciteState>((set, get) => ({
     }
   },
 
-  setError: (msg) => set({ error: msg }),
+  setError: (msg, folder = null) =>
+    set({ error: msg, errorFolder: msg ? folder : null }),
 
   setTheme: async (theme) => {
     const config = { ...get().config, theme };
@@ -440,7 +456,15 @@ export const useStore = create<CalciteState>((set, get) => ({
   },
 
   openProject: async (path) => {
-    const meta = await api.openProject(path);
+    let meta;
+    try {
+      meta = await api.openProject(path);
+    } catch (e) {
+      // Corrupt file / wrong folder: surface with an "Open folder"
+      // affordance so the user can inspect (PLAN.md Step 8).
+      set({ error: String(e), errorFolder: path });
+      throw e;
+    }
     const config = {
       ...get().config,
       projects: [
@@ -462,6 +486,23 @@ export const useStore = create<CalciteState>((set, get) => ({
     };
     set({ config });
     await api.saveConfig(config);
+  },
+
+  // A recent project's folder moved: point the recent entry at the new
+  // location (files untouched), then open it (PLAN.md Step 8).
+  relocateProject: async (oldPath, newPath) => {
+    const meta = await api.openProject(newPath);
+    const config = {
+      ...get().config,
+      projects: [
+        ...get().config.projects.filter((p) => p.path !== oldPath && p.path !== newPath),
+        { name: meta.manifest.name, path: newPath },
+      ],
+    };
+    set({ config, current: meta, sheets: {}, activeSheetId: null });
+    await api.saveConfig(config);
+    await get().loadHistory();
+    await get().setActiveSheet(meta.manifest.sheets[0].sheetId);
   },
 
   setActiveSheet: async (sheetId) => {

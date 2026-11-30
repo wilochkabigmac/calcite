@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import './App.css';
 import { useStore } from './state/store';
+import { api } from './io/api';
 import { applyTheme, watchSystemTheme } from './theme';
 import { Sidebar } from './app/Sidebar';
 import { TabBar } from './app/TabBar';
@@ -16,6 +17,7 @@ import { PromptView } from './prompt/PromptView';
 export default function App() {
   const ready = useStore((s) => s.ready);
   const error = useStore((s) => s.error);
+  const errorFolder = useStore((s) => s.errorFolder);
   const setError = useStore((s) => s.setError);
   const config = useStore((s) => s.config);
   const current = useStore((s) => s.current);
@@ -65,8 +67,21 @@ export default function App() {
             {reviewOpen && <ReviewDialog />}
           </main>
           {error && (
-            <div className="calcite-error-bar" onClick={() => setError(null)}>
-              {error} <span className="calcite-dismiss">×</span>
+            <div className="calcite-error-bar">
+              <span onClick={() => setError(null)}>{error}</span>
+              {errorFolder && (
+                <button
+                  className="small"
+                  data-testid="error-open-folder"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void api.revealInFileManager(errorFolder).catch(() => {});
+                  }}
+                >
+                  Open folder
+                </button>
+              )}
+              <span className="calcite-dismiss" onClick={() => setError(null)}>×</span>
             </div>
           )}
         </>
